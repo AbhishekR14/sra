@@ -32,6 +32,9 @@ class Store extends ChangeNotifier {
   bool needsSetup = false;
   bool offline = false;
 
+  /// True right after registering, to ask for a photo and family members.
+  bool completeProfile = false;
+
   /// Something the admin should know about, such as a change the server refused.
   String? warning;
 
@@ -73,22 +76,25 @@ class Store extends ChangeNotifier {
     }
   }
 
-  /// Returns false if the person is still waiting for an admin's approval.
-  Future<bool> login(String phone, String pin) async =>
+  Future<void> login(String phone, String pin) async =>
       _startSession(await api.post('/login', {'phone': phone, 'pin': pin}));
 
-  Future<bool> register(Json details) async => _startSession(await api.post('/register', details));
+  Future<void> register(Json details) async => _startSession(await api.post('/register', details), isNew: true);
 
-  Future<bool> _startSession(dynamic result) async {
-    if (result['pending'] == true) return false;
+  Future<void> _startSession(dynamic result, {bool isNew = false}) async {
     api.token = result['token'];
     await prefs.setString('token', api.token!);
     needsSetup = false;
     _setMe(result['me']);
+    completeProfile = isNew || (me!.pending && me!.photoVersion == 0);
     _loadCache();
     notifyListeners();
     unawaited(refresh());
-    return true;
+  }
+
+  void profileCompleted() {
+    completeProfile = false;
+    notifyListeners();
   }
 
   void _setMe(Json json) {
@@ -123,11 +129,32 @@ class Store extends ChangeNotifier {
     _attendance.clear();
     _rsvps.clear();
     offline = false;
+    completeProfile = false;
     notifyListeners();
   }
 
   Future<void> updateMe(Json changes) async {
     _setMe(await api.call('PATCH', '/me', changes));
+    notifyListeners();
+  }
+
+  /// Adds a family member, or changes the one with [id]. [owner] is set when an admin does it for a member.
+  Future<void> saveFamily({String? owner, String? id, required String name, required String relation}) async {
+    final details = {'name': name, 'relation': relation};
+    await (id == null
+        ? api.post('/family', {'memberId': ?owner, ...details})
+        : api.call('PUT', '/family/$id', details));
+    await _reloadPeople();
+  }
+
+  Future<void> removeFamily(String id) async {
+    await api.call('DELETE', '/family/$id');
+    await _reloadPeople();
+  }
+
+  Future<void> _reloadPeople() async {
+    _setMe(await api.get('/me'));
+    if (me!.isAdmin) await _load('members', '/members', (j) => members = _list(j, Member.fromJson));
     notifyListeners();
   }
 

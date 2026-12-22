@@ -36,11 +36,12 @@ class EventsTab extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              FilledButton.icon(
-                onPressed: () => push(context, const ScanScreen()),
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('Scan QR to mark my attendance'),
-              ),
+              if (!(store.me?.pending ?? false))
+                FilledButton.icon(
+                  onPressed: () => push(context, const ScanScreen()),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan QR to mark my attendance'),
+                ),
               if (store.events.isEmpty)
                 const EmptyState(icon: Icons.event_outlined, text: 'No events yet. New events will appear here.'),
               if (upcoming.isNotEmpty) const SectionTitle('Now and upcoming'),
@@ -148,7 +149,10 @@ class EventScreen extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: () => launchUrl(
-                    Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '${e.lat},${e.lng}'}),
+                    switch (_placeAt(e.lat, e.lng)) {
+                      final place? => Uri.parse(place.map),
+                      null => Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '${e.lat},${e.lng}'}),
+                    },
                     mode: LaunchMode.externalApplication),
                 icon: const Icon(Icons.map_outlined),
                 label: const Text('Open in Google Maps'),
@@ -159,11 +163,22 @@ class EventScreen extends StatelessWidget {
             Text(e.description, style: const TextStyle(fontSize: 16, height: 1.45)),
           ],
           if (isAdmin) _AdminPanel(e),
-          const SectionTitle('Your attendance'),
-          _MyAttendance(e),
-          if (!e.cancelled && !e.isOver) ...[const SectionTitle('Are you coming?'), _Rsvp(e)],
-          const SectionTitle('Feedback'),
-          FeedbackForm(e.id),
+          if (store.me?.pending ?? false) ...[
+            const SizedBox(height: 20),
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.hourglass_top, color: navy),
+                title: Text('Waiting for approval'),
+                subtitle: Text('Once an admin approves you, you can say if you are coming, mark your attendance and send feedback.'),
+              ),
+            ),
+          ] else ...[
+            const SectionTitle('Your attendance'),
+            _MyAttendance(e),
+            if (!e.cancelled && !e.isOver) ...[const SectionTitle('Are you coming?'), _Rsvp(e)],
+            const SectionTitle('Feedback'),
+            FeedbackForm(e.id),
+          ],
         ]),
       ),
     );
@@ -194,7 +209,7 @@ class _MyAttendance extends StatelessWidget {
         child: ListTile(
           leading: const Icon(Icons.check_circle, color: present, size: 32),
           title: const Text('You are marked present'),
-          subtitle: Text(attended.label),
+          subtitle: Text(attended.label(context.read<Store>().me?.family ?? const [])),
         ),
       );
     }
@@ -243,7 +258,11 @@ class _RsvpState extends State<_Rsvp> {
             ),
             if (_coming == true) ...[
               const SizedBox(height: 14),
-              PartyEditor(initial: _party, label: 'Who will come with you?', onChanged: (p) => _party = p),
+              PartyEditor(
+                  initial: _party,
+                  family: context.watch<Store>().me?.family ?? const [],
+                  label: 'Who will come with you?',
+                  onChanged: (p) => _party = p),
             ],
             const SizedBox(height: 14),
             ActionButton(
@@ -318,6 +337,10 @@ class _AdminPanel extends StatelessWidget {
       );
 }
 
+typedef Place = ({String name, double lat, double lng, String map});
+
+Place? _placeAt(double? lat, double? lng) => places.where((p) => p.lat == lat && p.lng == lng).firstOrNull;
+
 class EventEditor extends StatefulWidget {
   const EventEditor({super.key, this.event});
   final Event? event;
@@ -329,12 +352,16 @@ class EventEditor extends StatefulWidget {
 class _EventEditorState extends State<EventEditor> {
   late final Event? _old = widget.event;
   late final _name = TextEditingController(text: _old?.name);
-  late final _venue = TextEditingController(text: _old?.venue);
+  late final _venue = TextEditingController(text: _placeAt(_old?.lat, _old?.lng) == null ? _old?.venue : '');
   late final _description = TextEditingController(text: _old?.description);
-  late final _location = TextEditingController(text: _old?.lat == null ? '' : '${_old!.lat}, ${_old.lng}');
+  late final _location = TextEditingController(
+      text: _old?.lat == null || _placeAt(_old!.lat, _old.lng) != null ? '' : '${_old.lat}, ${_old.lng}');
   late DateTime _start = _old?.startsAt ?? _defaultStart();
   late DateTime _end = _old?.endsAt ?? _start.add(const Duration(hours: 3));
-  late int _radius = _old?.radius ?? 150;
+  late int _radius = _old?.radius ?? 50;
+
+  /// One of the usual places, or null for anywhere else.
+  late Place? _place = _old == null ? places.first : _placeAt(_old.lat, _old.lng);
   late bool _remind = _old?.remind ?? true;
 
   static DateTime _defaultStart() {
@@ -387,11 +414,12 @@ class _EventEditorState extends State<EventEditor> {
   }
 
   Future<void> _save({bool? cancelled}) async {
-    final place = _parseLocation();
+    final usual = _place;
+    final place = usual == null ? _parseLocation() : (usual.lat, usual.lng);
     final store = context.read<Store>();
     final body = {
       'name': _name.text,
-      'venue': _venue.text,
+      'venue': usual?.name ?? _venue.text,
       'description': _description.text,
       'startsAt': _start.toUtc().toIso8601String(),
       'endsAt': _end.toUtc().toIso8601String(),
@@ -449,8 +477,24 @@ class _EventEditorState extends State<EventEditor> {
             gap,
             when('Ends', _end, start: false),
             gap,
-            TextField(controller: _venue, maxLength: 200, decoration: const InputDecoration(labelText: 'Venue', counterText: '')),
+            DropdownButtonFormField<Place?>(
+              initialValue: _place,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Venue'),
+              items: [
+                for (final p in places) DropdownMenuItem(value: p, child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                const DropdownMenuItem(value: null, child: Text('Another place')),
+              ],
+              onChanged: (p) => setState(() => _place = p),
+            ),
             gap,
+            if (_place == null) ...[
+              TextField(
+                  controller: _venue,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'Name of the place', counterText: '')),
+              gap,
+            ],
             TextField(
                 controller: _description,
                 maxLines: null,
@@ -458,19 +502,24 @@ class _EventEditorState extends State<EventEditor> {
                 maxLength: 2000,
                 decoration: const InputDecoration(labelText: 'Details (optional)', alignLabelWithHint: true, counterText: '')),
             const SectionTitle('QR check-in location'),
-            const Text('Members can check in by QR only near this place. Stand at the venue and use your location, or copy '
-                'the two numbers from Google Maps.'),
-            gap,
-            TextField(
-                controller: _location, decoration: const InputDecoration(labelText: 'Latitude, longitude', hintText: '13.0705, 77.5562')),
-            const SizedBox(height: 10),
-            ActionButton(label: 'Use my location now', icon: Icons.my_location, outlined: true, onPressed: _useMyLocation),
+            if (_place != null)
+              const Text('Members can check in by QR only near the hall. Its location is already set.')
+            else ...[
+              const Text('Members can check in by QR only near this place. Stand at the venue and use your location, or copy '
+                  'the two numbers from Google Maps.'),
+              gap,
+              TextField(
+                  controller: _location,
+                  decoration: const InputDecoration(labelText: 'Latitude, longitude', hintText: '13.0705, 77.5562')),
+              const SizedBox(height: 10),
+              ActionButton(label: 'Use my location now', icon: Icons.my_location, outlined: true, onPressed: _useMyLocation),
+            ],
             gap,
             DropdownButtonFormField<int>(
               initialValue: _radius,
               decoration: const InputDecoration(labelText: 'Allowed distance from this place'),
               items: [
-                for (final m in {50, 100, 150, 200, 300, 500, 1000, _radius}.toList()..sort())
+                for (final m in {50, 100, 150, 200, _radius}.toList()..sort())
                   DropdownMenuItem(value: m, child: Text('$m metres')),
               ],
               onChanged: (v) => _radius = v ?? _radius,

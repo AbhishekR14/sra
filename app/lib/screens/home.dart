@@ -66,6 +66,16 @@ class _HomeScreenState extends State<HomeScreen> {
           action: 'Retry',
           onAction: store.refresh,
         ),
+      if (me.pending)
+        InfoBar(
+          icon: Icons.hourglass_top,
+          text: 'Waiting for an admin to approve you. Until then you can look around and complete your profile.',
+          action: 'Check',
+          onAction: () async {
+            await store.refresh();
+            if (context.mounted && (store.me?.pending ?? false)) showMessage(context, 'Not approved yet. Please try again later.');
+          },
+        ),
       if (_version != null && isNewer(store.latestVersion, _version!))
         InfoBar(
           icon: Icons.system_update,

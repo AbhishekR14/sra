@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import pg from 'pg';
 
@@ -36,6 +37,7 @@ async function ok(...args: Parameters<typeof call>) {
   return r.data;
 }
 
+let upgraded: any;
 let main: { token: string; me: any };
 
 async function join(name: string, phone: string, extra = {}) {
@@ -59,8 +61,17 @@ before(async () => {
   const c = new pg.Client({ connectionString: url });
   await c.connect();
   await c.query('drop schema public cascade; create schema public');
-  await c.end();
+  // Start from the first release's tables with some data, like the live database.
+  await c.query(await readFile(new URL('../migrations/001_init.sql', import.meta.url), 'utf8'));
+  await c.query(`create table migrations (name text primary key, applied_at timestamptz not null default now());
+    insert into migrations (name) values ('001_init.sql');
+    insert into events (name, starts_at, ends_at, radius_m, checkin_code) values ('Old', now(), now() + interval '1 hour', 1000, 'x');
+    insert into registrations (name, phone, photo, photo_type, pin_hash) values ('Old', '9000000099', 'x', 'image/png', 'x');
+    with m as (insert into members (name) values ('Old') returning id) insert into sessions (token_hash, member_id) select 'old', id from m;`);
   await migrate(url);
+  upgraded = (await c.query(`select (select radius_m from events) as radius, (select photo_version from registrations) as photo,
+    (select count(*)::int from sessions where member_id is not null) as sessions`)).rows[0];
+  await c.end();
   await migrate(url); // running it again must be harmless
 });
 beforeEach(async () => {
@@ -68,6 +79,10 @@ beforeEach(async () => {
   main = await ok('POST', '/register', undefined, { name: 'President', phone: '9000000001', pin: '739154', setupCode: 'let-me-in' });
 });
 after(() => db().end());
+
+test('upgrading keeps existing data', () => {
+  assert.deepEqual(upgraded, { radius: 200, photo: 1, sessions: 1 });
+});
 
 test('setup code works once only', async () => {
   assert.equal(main.me.role, 'main_admin');
@@ -79,9 +94,10 @@ test('setup code works once only', async () => {
 
 test('nobody gets in before an admin approves', async () => {
   const input = { name: 'Asha Rao', phone: '+91 98765 43210', pin: '482913', photo: JPEG, tag: 'Treasurer' };
-  assert.deepEqual(await ok('POST', '/register', undefined, input), { pending: true });
+  const waiting = await ok('POST', '/register', undefined, input);
+  assert.equal(waiting.me.pending, true);
   assert.equal((await call('POST', '/register', undefined, input)).status, 409);
-  assert.deepEqual(await ok('POST', '/login', undefined, { phone: '09876543210', pin: '482913' }), { pending: true });
+  assert.equal((await ok('POST', '/login', undefined, { phone: '09876543210', pin: '482913' })).me.pending, true);
   const [reg] = await ok('GET', '/registrations', main.token);
   assert.equal(reg.phone, '9876543210');
   assert.equal(reg.has_photo, true);
@@ -96,6 +112,66 @@ test('nobody gets in before an admin approves', async () => {
   await ok('POST', `/members/${me.id}/tag`, main.token, { approve: true });
   assert.equal((await ok('GET', '/me', token)).tag, 'Treasurer');
   assert.equal((await ok('GET', '/me', token)).role, 'member');
+});
+
+test('waiting people can look and fill in their profile, but nothing else', async () => {
+  const entry = await ok('POST', '/members', main.token, { name: 'Asha', phone: '9000000020' });
+  await ok('POST', '/family', main.token, { memberId: entry.id, name: 'Meena' });
+  const e = await event();
+  const { token, me } = await ok('POST', '/register', undefined, { name: 'Asha Rao', phone: '9000000020', pin: '482913' });
+  assert.deepEqual([me.pending, me.role, me.photo_version, me.family], [true, 'member', 0, []]);
+
+  const [seen] = await ok('GET', '/events', token);
+  assert.equal('checkin_code' in seen, false);
+  await ok('GET', '/notices', token);
+  assert.equal((await ok('PATCH', '/me', token, { photo: JPEG, name: 'Asha R', requestedTag: 'Treasurer' })).photo_version, 1);
+  assert.equal((await call('GET', '/me/photo', token)).status, 200);
+  const meena = await ok('POST', '/family', token, { name: 'meena', relation: 'Daughter' });
+  await ok('PUT', `/family/${meena.id}`, token, { name: 'Meena', relation: 'Daughter' });
+  await ok('POST', '/family', token, { name: 'Arjun' });
+  await ok('POST', '/me/pin', token, { oldPin: '482913', newPin: '594827' });
+
+  const calls: [string, string, unknown?][] = [
+    ['PUT', `/events/${e.id}/rsvp`, { coming: true, guests: 0 }], ['POST', `/events/${e.id}/checkin`, here(e)],
+    ['POST', `/events/${e.id}/feedback`, { kind: 'feedback', message: 'Hello' }], ['POST', '/devices', { token: 'x'.repeat(20) }],
+    ['GET', '/members'], ['GET', '/registrations'], ['POST', '/notices', { title: 'Xx', body: 'Xx' }], ['GET', `/events/${e.id}/attendance`],
+    ['GET', `/members/${main.me.id}/photo`], ['POST', '/events', {}], ['GET', '/report?from=2026-01&to=2026-12'],
+    ['POST', `/registrations/${me.id}/approve`, {}], ['POST', '/family', { memberId: main.me.id, name: 'Xx' }],
+  ];
+  for (const [method, path, data] of calls) assert.equal((await call(method, path, token, data)).status, 403, `${method} ${path}`);
+
+  const [reg] = await ok('GET', '/registrations', main.token);
+  assert.deepEqual(reg.family.map((f: any) => f.name), ['Meena', 'Arjun']);
+  await ok('POST', `/registrations/${reg.id}/approve`, main.token, {});
+  const now = await ok('GET', '/me', token); // still logged in, now as the member
+  assert.deepEqual([now.id, now.pending, now.name, now.photo_version], [entry.id, false, 'Asha R', 1]);
+  assert.deepEqual(now.family.map((f: any) => f.name).sort(), ['Arjun', 'Meena']);
+  await ok('PUT', `/events/${e.id}/rsvp`, token, { coming: true, guests: 0 });
+});
+
+test('a rejected registration is logged out', async () => {
+  const { token, me } = await ok('POST', '/register', undefined, { name: 'Stranger', phone: '9000000021', pin: '482913' });
+  await ok('POST', `/registrations/${me.id}/reject`, main.token);
+  assert.equal((await call('GET', '/me', token)).status, 401);
+});
+
+test('family members in attendance and reports', async () => {
+  const a = await join('Asha', '9000000022');
+  const b = await join('Bala', '9000000023');
+  const meena = await ok('POST', '/family', a.token, { name: 'Meena', relation: 'Daughter' });
+  const e = await event();
+  assert.equal((await call('POST', `/events/${e.id}/checkin`, b.token, here(e, { guests: 1, familyIds: [meena.id] }))).status, 400);
+  assert.equal((await call('POST', `/events/${e.id}/checkin`, a.token, here(e, { guests: 0, familyIds: [meena.id] }))).status, 400);
+  await ok('POST', `/events/${e.id}/checkin`, a.token, here(e, { guests: 3, familyIds: [meena.id], guestNames: ['Ravi'] }));
+  assert.equal((await call('DELETE', `/family/${meena.id}`, b.token)).status, 404);
+  assert.equal((await call('PUT', `/family/${meena.id}`, b.token, { name: 'Hacked' })).status, 404);
+  await ok('DELETE', `/family/${meena.id}`, a.token);
+  assert.equal((await call('DELETE', `/family/${meena.id}`, a.token)).status, 404);
+  const year = new Date().getFullYear();
+  const report = await ok('GET', `/report?from=${year - 1}-01&to=${year + 1}-12`, main.token);
+  const row = report.members.find((m: any) => m.name === 'Asha');
+  assert.deepEqual(row.came[e.id], { guest_names: ['Ravi'], family_ids: [meena.id] });
+  assert.deepEqual([row.guests, row.family[0].name, row.family[0].removed], [3, 'Meena', true]);
 });
 
 test('registering takes over the entry an admin typed in', async () => {
@@ -179,11 +255,15 @@ test('QR check-in needs the right code, place and time', async () => {
   const tryIt = (ev: any, over = {}) => call('POST', `/events/${ev.id}/checkin`, m.token, here(ev, over));
   assert.equal((await tryIt(e, { code: 'wrong' })).status, 400);
   assert.match((await tryIt(e, { lat: 12.9716, lng: 77.5946 })).data.error, /11\.\d km from the venue/);
-  assert.equal((await tryIt(e, { lat: VENUE.lat + 0.0025 })).status, 403); // ~278 m
-  assert.equal((await tryIt(e, { lat: VENUE.lat + 0.0025, accuracy: 199 })).status, 403);
+  assert.equal((await tryIt(e, { lat: VENUE.lat + 0.0008 })).status, 403); // ~89 m, more than 50 + 10
+  assert.equal((await tryIt(e, { lat: VENUE.lat + 0.0012, accuracy: 99 })).status, 403);
   assert.equal((await tryIt(e, { accuracy: 5000 })).status, 400);
   assert.equal((await tryIt(e, { mocked: true })).status, 403);
-  const done = await tryIt(e, { lat: VENUE.lat + 0.0012, guests: 2, guestNames: ['Meena'] }); // ~133 m
+  const wide = await event({ radiusM: 200 });
+  assert.equal((await tryIt(wide, { lat: VENUE.lat + 0.0019, accuracy: 90 })).status, 403); // ~211 m: never beyond 200
+  assert.equal((await tryIt(wide, { lat: VENUE.lat + 0.0017 })).status, 200); // ~189 m
+  assert.equal((await call('POST', '/events', main.token, { ...wide, startsAt: wide.starts_at, endsAt: wide.ends_at, radiusM: 201 })).status, 400);
+  const done = await tryIt(e, { lat: VENUE.lat + 0.0005, guests: 2, guestNames: ['Meena'] }); // ~56 m
   assert.equal(done.status, 200);
   assert.deepEqual([done.data.my_attendance.guests, done.data.my_attendance.guest_names], [2, ['Meena']]);
   assert.equal((await tryIt(e, { guests: 1, guestNames: ['A', 'B'] })).status, 400);

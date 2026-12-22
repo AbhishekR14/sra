@@ -5,7 +5,8 @@ import { db, one } from './db.js';
 import { hashToken } from './security.js';
 
 export type Role = 'member' | 'admin' | 'main_admin';
-export interface Me { id: string; name: string; role: Role }
+/** For someone still waiting for approval, `id` is their registration and `pending` is true. */
+export interface Me { id: string; name: string; role: Role; pending: boolean }
 export type App = { Variables: { me: Me; tokenHash: string } };
 
 export function fail(status: 400 | 401 | 403 | 404 | 409, message: string): never {
@@ -25,16 +26,26 @@ export function idParam(c: Context, key = 'id'): string {
   return v;
 }
 
+// All that someone waiting for approval may change: their own profile and session.
+const OPEN_TO_PENDING = /^\/api\/(me|me\/pin|logout|family|family\/[^/]+)$/;
+
 export const signedIn: MiddlewareHandler<App> = async (c, next) => {
   const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token) fail(401, 'Please log in');
   const tokenHash = hashToken(token);
   const me = await one<Me>(
-    `select m.id, m.name, m.role from sessions s join members m on m.id = s.member_id
-     where s.token_hash = $1 and m.status = 'active'`,
+    `select coalesce(m.id, r.id) as id, coalesce(m.name, r.name) as name, coalesce(m.role, 'member') as role,
+            r.id is not null as pending
+     from sessions s
+     left join members m on m.id = s.member_id and m.status = 'active'
+     left join registrations r on r.id = s.registration_id
+     where s.token_hash = $1 and (m.id is not null or r.id is not null)`,
     [tokenHash],
   );
   if (!me) fail(401, 'Please log in again');
+  if (me.pending && c.req.method !== 'GET' && !OPEN_TO_PENDING.test(c.req.path)) {
+    fail(403, 'You can do this after an admin approves you');
+  }
   c.set('me', me);
   c.set('tokenHash', tokenHash);
   await next();

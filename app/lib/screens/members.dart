@@ -9,6 +9,7 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'profile.dart';
 
 class MembersTab extends StatefulWidget {
   const MembersTab({super.key});
@@ -118,7 +119,7 @@ class _RegistrationCard extends StatefulWidget {
 }
 
 class _RegistrationCardState extends State<_RegistrationCard> {
-  late bool _approveTag = widget.registration.tag != null;
+  bool _approveTag = false;
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +132,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Avatar(name: r.name, path: '/registrations/${r.id}/photo', version: r.hasPhoto ? 1 : 0, radius: 28),
+              Avatar(name: r.name, path: '/registrations/${r.id}/photo', version: r.photoVersion, radius: 28),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -148,6 +149,11 @@ class _RegistrationCardState extends State<_RegistrationCard> {
                 : r.matchHasLeft
                     ? 'This number belongs to "${r.matches}", who was marked as moved out.'
                     : 'This number is in your list as "${r.matches}".'),
+            if (r.family.any((f) => !f.removed))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Family: ${[for (final f in r.family) if (!f.removed) f.name].join(', ')}'),
+              ),
             if (r.tag != null)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -342,6 +348,8 @@ class MemberScreen extends StatelessWidget {
                 ),
             ]),
           ),
+          SectionTitle('Family members (${m.currentFamily.length})'),
+          FamilyCard(family: m.currentFamily, owner: m.id == me.id ? null : m.id),
         ]),
       ),
     );

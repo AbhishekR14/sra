@@ -13,6 +13,7 @@ import 'screens/auth.dart';
 import 'screens/checkin.dart';
 import 'screens/events.dart';
 import 'screens/home.dart';
+import 'screens/profile.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -85,6 +86,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       Navigator.of(context).popUntil((r) => r.isFirst);
       return;
     }
+    if (_store.me!.pending) return; // Runs again, as a member, once approved.
     unawaited(Push.register(_store));
     final link = _checkin;
     if (link != null) {
@@ -111,6 +113,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final me = context.select((Store s) => s.me);
     if (me == null) return AuthScreen(forCheckin: _checkin != null);
+    if (context.select((Store s) => s.completeProfile)) return const CompleteProfileScreen();
     if (me.mustChangePin) return const ChangePinScreen(forced: true);
     return const HomeScreen();
   }

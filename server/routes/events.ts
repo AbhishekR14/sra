@@ -13,7 +13,7 @@ const eventInput = z.object({
   endsAt: z.iso.datetime({ offset: true }),
   lat: z.number().min(-90).max(90).nullable().default(null),
   lng: z.number().min(-180).max(180).nullable().default(null),
-  radiusM: z.number().int().min(30).max(2000).default(150),
+  radiusM: z.number().int().min(30).max(rules.MAX_DISTANCE, 'The distance can be at most 200 metres').default(50),
   remind: z.boolean().default(true),
   cancelled: z.boolean().default(false),
 }).refine((e) => Date.parse(e.endsAt) > Date.parse(e.startsAt), 'The event must end after it starts')
@@ -28,9 +28,9 @@ function listEvents(me: Me, id?: string) {
   return rows(
     `select e.id, e.name, e.description, e.venue, e.starts_at, e.ends_at, e.lat, e.lng, e.radius_m, e.remind, e.cancelled,
        case when a.member_id is null then null
-         else json_build_object('guests', a.guests, 'guest_names', a.guest_names, 'marked_at', a.marked_at) end as my_attendance,
+         else json_build_object('guests', a.guests, 'guest_names', a.guest_names, 'family_ids', a.family_ids, 'marked_at', a.marked_at) end as my_attendance,
        case when r.member_id is null then null
-         else json_build_object('coming', r.coming, 'guests', r.guests, 'guest_names', r.guest_names) end as my_rsvp
+         else json_build_object('coming', r.coming, 'guests', r.guests, 'guest_names', r.guest_names, 'family_ids', r.family_ids) end as my_rsvp
        ${admin ? `, e.checkin_code,
          (select count(*)::int from attendance x where x.event_id = e.id) as present_members,
          (select coalesce(sum(guests), 0)::int from attendance x where x.event_id = e.id) as present_guests,
@@ -51,8 +51,16 @@ async function show(me: Me, id: string) {
 }
 
 const SAVE_ATTENDANCE =
-  `insert into attendance (event_id, member_id, guests, guest_names, method, marked_by) values ($1, $2, $3, $4, $5, $6)
-   on conflict (event_id, member_id) do update set guests = excluded.guests, guest_names = excluded.guest_names`;
+  `insert into attendance (event_id, member_id, guests, guest_names, family_ids, method, marked_by)
+   values ($1, $2, $3, $4, $5, $6, $7)
+   on conflict (event_id, member_id) do update set
+     guests = excluded.guests, guest_names = excluded.guest_names, family_ids = excluded.family_ids`;
+
+async function checkFamily(memberId: string, ids: string[]) {
+  if (!ids.length) return;
+  const found = await rows('select 1 from family_members where member_id = $1 and id = any($2::uuid[])', [memberId, ids]);
+  if (found.length !== ids.length) fail(400, 'The family list has changed. Refresh and try again.');
+}
 
 export const events = new Hono<App>()
   .use('/events', signedIn)
@@ -99,11 +107,14 @@ export const events = new Hono<App>()
     const e = await show(c.get('me'), id);
     if (e.cancelled) fail(400, 'This event was cancelled');
     if (e.ends_at.getTime() < Date.now()) fail(400, 'This event is over');
+    await checkFamily(c.get('me').id, input.familyIds);
     await db().query(
-      `insert into rsvps (event_id, member_id, coming, guests, guest_names) values ($1, $2, $3, $4, $5)
+      `insert into rsvps (event_id, member_id, coming, guests, guest_names, family_ids) values ($1, $2, $3, $4, $5, $6)
        on conflict (event_id, member_id) do update set
-         coming = excluded.coming, guests = excluded.guests, guest_names = excluded.guest_names, updated_at = now()`,
-      [id, c.get('me').id, input.coming, input.coming ? input.guests : 0, input.coming ? input.guestNames : []]);
+         coming = excluded.coming, guests = excluded.guests, guest_names = excluded.guest_names,
+         family_ids = excluded.family_ids, updated_at = now()`,
+      [id, c.get('me').id, input.coming, input.coming ? input.guests : 0, input.coming ? input.guestNames : [],
+        input.coming ? input.familyIds : []]);
     return c.json(await show(c.get('me'), id));
   })
 
@@ -124,22 +135,23 @@ export const events = new Hono<App>()
     if (now < e.starts_at.getTime() - rules.CHECKIN_OPENS_BEFORE) fail(400, 'Check-in opens 2 hours before the event starts');
     if (now > e.ends_at.getTime() + rules.CHECKIN_CLOSES_AFTER) fail(400, 'Check-in for this event has closed');
     if (input.mocked) fail(403, 'Turn off the fake location app on your phone and try again');
-    if (input.accuracy > 200) fail(400, 'Your phone could not find its exact location. Turn on precise location, step outside and try again.');
+    if (input.accuracy > 100) fail(400, 'Your phone could not find its exact location. Turn on precise location, step outside and try again.');
     // Phone GPS is often a few dozen metres off, so allow for that, within reason.
     const away = rules.distanceMetres(e.lat, e.lng, input.lat, input.lng);
-    if (away > e.radius_m + Math.min(input.accuracy, 50)) {
+    if (away > Math.min(e.radius_m + Math.min(input.accuracy, 50), rules.MAX_DISTANCE)) {
       const text = away >= 1000 ? `${(away / 1000).toFixed(1)} km` : `${Math.round(away)} metres`;
       fail(403, `You are about ${text} from the venue. You can check in only at the venue.`);
     }
-    await db().query(SAVE_ATTENDANCE, [id, me.id, input.guests, input.guestNames, 'qr', me.id]);
+    await checkFamily(me.id, input.familyIds);
+    await db().query(SAVE_ATTENDANCE, [id, me.id, input.guests, input.guestNames, input.familyIds, 'qr', me.id]);
     return c.json(await show(me, id));
   })
 
   .get('/events/:id/attendance', adminOnly, async (c) => {
     const id = idParam(c);
     const [attendance, rsvps] = await Promise.all([
-      rows(`select member_id, guests, guest_names, method, marked_at from attendance where event_id = $1`, [id]),
-      rows(`select member_id, coming, guests, guest_names from rsvps where event_id = $1`, [id]),
+      rows(`select member_id, guests, guest_names, family_ids, method, marked_at from attendance where event_id = $1`, [id]),
+      rows(`select member_id, coming, guests, guest_names, family_ids from rsvps where event_id = $1`, [id]),
     ]);
     return c.json({ attendance, rsvps });
   })
@@ -147,7 +159,8 @@ export const events = new Hono<App>()
   .put('/events/:id/attendance/:memberId', adminOnly, async (c) => {
     const input = await body(c, rules.guests);
     const [id, memberId] = [idParam(c), idParam(c, 'memberId')];
-    await db().query(SAVE_ATTENDANCE, [id, memberId, input.guests, input.guestNames, 'admin', c.get('me').id])
+    await checkFamily(memberId, input.familyIds);
+    await db().query(SAVE_ATTENDANCE, [id, memberId, input.guests, input.guestNames, input.familyIds, 'admin', c.get('me').id])
       .catch((e) => {
         if (e.code === '23503') fail(404, 'Event or member not found');
         throw e;

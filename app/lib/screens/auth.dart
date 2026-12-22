@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -9,7 +7,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-enum _View { login, register, waiting }
+enum _View { login, register }
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, this.forCheckin = false});
@@ -27,7 +25,6 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   final _setupCode = TextEditingController();
   String _tag = '';
-  Uint8List? _photo;
 
   Store get _store => context.read<Store>();
 
@@ -46,22 +43,20 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _login() async {
     _checkPhoneAndPin();
-    if (!await _store.login(_phone.text, _pin.text) && mounted) setState(() => _view = _View.waiting);
+    await _store.login(_phone.text, _pin.text);
   }
 
   Future<void> _register() async {
     if (_name.text.trim().length < 2) throw ApiError('Enter your full name');
     _checkPhoneAndPin();
     if (_pin.text != _pinAgain.text) throw ApiError('The two PINs are different');
-    final done = await _store.register({
+    await _store.register({
       'name': _name.text,
       'phone': _phone.text,
       'pin': _pin.text,
       if (_tag.isNotEmpty) 'tag': _tag,
-      if (_photo != null) 'photo': photoData(_photo!),
       if (_setupCode.text.isNotEmpty) 'setupCode': _setupCode.text.trim(),
     });
-    if (!done && mounted) setState(() => _view = _View.waiting);
   }
 
   @override
@@ -83,7 +78,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 ...switch (_view) {
                   _View.login => _loginFields(),
                   _View.register => _registerFields(),
-                  _View.waiting => _waiting(),
                 },
               ]),
             ),
@@ -116,29 +110,6 @@ class _AuthScreenState extends State<AuthScreen> {
       ];
 
   List<Widget> _registerFields() => [
-        Center(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () async {
-              final photo = await pickPhoto(context);
-              if (photo != null && mounted) setState(() => _photo = photo);
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(children: [
-                _photo != null
-                    ? Avatar(name: '', bytes: _photo, radius: 44)
-                    : const CircleAvatar(
-                        radius: 44,
-                        backgroundColor: Color(0xFFE3E8F6),
-                        child: Icon(Icons.add_a_photo_outlined, color: navy, size: 30)),
-                const SizedBox(height: 6),
-                Text(_photo == null ? 'Add your photo (optional)' : 'Change photo'),
-              ]),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
         TextField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
@@ -177,28 +148,6 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 20),
         ActionButton(label: 'Register', onPressed: _register),
         TextButton(onPressed: () => setState(() => _view = _View.login), child: const Text('Already registered? Log in')),
-      ];
-
-  List<Widget> _waiting() => [
-        const Icon(Icons.hourglass_top, size: 44, color: navy),
-        const SizedBox(height: 12),
-        const Text('Waiting for approval',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        const Text(
-            'An association admin will check that you are a member. After that you can log in with your mobile number and PIN.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16)),
-        const SizedBox(height: 24),
-        ActionButton(
-          label: 'Check again',
-          onPressed: () async {
-            if (!await _store.login(_phone.text, _pin.text) && mounted) {
-              showMessage(context, 'Not approved yet. Please try again later.');
-            }
-          },
-        ),
-        TextButton(onPressed: () => setState(() => _view = _View.login), child: const Text('Back to login')),
       ];
 }
 

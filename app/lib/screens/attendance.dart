@@ -71,7 +71,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ),
           ]),
           const SizedBox(height: 16),
-          PartyEditor(initial: party, label: 'How many people came along?', onChanged: (p) => party = p),
+          PartyEditor(initial: party, family: m.family, label: 'Who came along?', onChanged: (p) => party = p),
           const SizedBox(height: 20),
           FilledButton(
               onPressed: () => Navigator.pop(context, party), child: Text(marked == null ? 'Mark present' : 'Save')),
@@ -172,7 +172,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         title: Text(m.name, style: const TextStyle(fontSize: 17)),
                         subtitle: Text([
                           formatPhone(m.phone),
-                          if (mark != null) mark.label else if (rsvp != null) 'Said coming ${rsvp.guests > 0 ? '+${rsvp.guests}' : ''}',
+                          if (mark != null) mark.label(m.family) else if (rsvp != null) 'Said coming ${rsvp.guests > 0 ? '+${rsvp.guests}' : ''}',
                         ].join(' · ')),
                         trailing: mark != null
                             ? const Icon(Icons.check_circle, color: present, size: 32, semanticLabel: 'Present')

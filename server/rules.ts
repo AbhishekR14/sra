@@ -19,6 +19,8 @@ export function distanceMetres(lat1: number, lng1: number, lat2: number, lng2: n
 const HOUR = 3600_000;
 export const CHECKIN_OPENS_BEFORE = 2 * HOUR;
 export const CHECKIN_CLOSES_AFTER = 1 * HOUR;
+/** Nobody can check in from further away than this, whatever the event's own limit. */
+export const MAX_DISTANCE = 200;
 
 export const phone = z.string().transform((v, ctx) => {
   const p = normalisePhone(v);
@@ -34,7 +36,8 @@ export const tag = z.string().trim().max(40, 'Tag is too long').transform((v) =>
 export const guests = z.object({
   guests: z.number().int().min(0).max(50, 'At most 50 people can come with a member'),
   guestNames: z.array(z.string().trim().max(80)).max(50).default([]).transform((a) => a.filter(Boolean)),
-}).refine((g) => g.guestNames.length <= g.guests, 'There are more names than people');
+  familyIds: z.array(z.uuid()).max(50).default([]).transform((a) => [...new Set(a)]),
+}).refine((g) => g.guestNames.length + g.familyIds.length <= g.guests, 'There are more names than people');
 
 const MAX_PHOTO = 400_000;
 export const photo = z.string().max(MAX_PHOTO * 1.4, 'Photo is too large').transform((v, ctx) => {

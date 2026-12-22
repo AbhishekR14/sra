@@ -22,6 +22,8 @@ class _ReportsTabState extends State<ReportsTab> {
   DateTime _to = DateTime(DateTime.now().year, DateTime.now().month);
   Report? _report;
   String _search = '';
+  bool _everyone = false;
+  bool _fullList = false;
 
   void _setRange(DateTime from, DateTime to) => setState(() {
         _from = from;
@@ -98,8 +100,21 @@ class _ReportsTabState extends State<ReportsTab> {
     );
   }
 
+  Widget _choice(bool value, String off, String on, ValueChanged<bool> onChanged) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: [ButtonSegment(value: false, label: Text(off)), ButtonSegment(value: true, label: Text(on))],
+          selected: {value},
+          onSelectionChanged: (s) => setState(() => onChanged(s.first)),
+        ),
+      );
+
   List<Widget> _results(Report r) {
-    final visits = r.events.fold(0, (n, e) => n + e.total);
+    r
+      ..everyone = _everyone
+      ..fullList = _fullList;
+    final visits = r.events.fold(0, (n, e) => n + r.totalFor(e));
     final members = r.members.where((m) => m.name.toLowerCase().contains(_search) || m.phone.startsWith(_search)).toList()
       ..sort((a, b) => b.count != a.count ? b.count - a.count : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     Widget number(String value, String label) => Expanded(
@@ -110,13 +125,17 @@ class _ReportsTabState extends State<ReportsTab> {
         );
     return [
       SectionTitle(r.period),
+      _choice(_everyone, 'Members only', 'With family and guests', (v) => _everyone = v),
+      const SizedBox(height: 8),
+      _choice(_fullList, 'Only who came', 'Full list', (v) => _fullList = v),
+      const SizedBox(height: 12),
       Card(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             number('${r.events.length}', 'events'),
-            number('${(visits / r.events.length).round()}', 'people per event'),
-            number('${r.members.where((m) => m.count > 0).length}', 'members came at least once'),
+            number('${(visits / r.events.length).round()}', _everyone ? 'people per event' : 'members per event'),
+            number('${r.allMembers.where((m) => m.count > 0).length}', 'members came at least once'),
           ]),
         ),
       ),
@@ -143,10 +162,22 @@ class _ReportsTabState extends State<ReportsTab> {
       Card(
         child: Column(children: [
           for (final e in r.events)
-            ListTile(
+            ExpansionTile(
               title: Text(e.name),
-              subtitle: Text('${dayFormat.format(e.startsAt)} · ${e.members} members + ${e.guests} others'),
-              trailing: Text('${e.total}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: navy)),
+              subtitle: Text(
+                  '${dayFormat.format(e.startsAt)}${_everyone ? ' · ${e.members} members + ${e.guests} others' : ''}'),
+              trailing: Text('${r.totalFor(e)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: navy)),
+              shape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (e.members == 0) const Text('Nobody was marked present.'),
+                for (final a in r.attendees(e))
+                  Padding(
+                    padding: EdgeInsets.only(left: a.cameWith.isEmpty ? 0 : 20, top: 3, bottom: 3),
+                    child: Text(a.cameWith.isEmpty ? a.name : '${a.name} · ${a.type}', style: const TextStyle(fontSize: 15)),
+                  ),
+              ],
             ),
         ]),
       ),
@@ -160,9 +191,11 @@ class _ReportsTabState extends State<ReportsTab> {
         child: Column(children: [
           for (final m in members)
             ListTile(
-              title: Text(m.movedOut ? '${m.name} (moved out)' : m.name),
+              title: Text(m.title),
               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${m.count} of ${m.held} events${m.guests > 0 ? ' · brought ${m.guests} people' : ''}'),
+                Text('${m.count} of ${m.held} events${_everyone && m.guests > 0 ? ' · brought ${m.guests} people' : ''}'),
+                if (_everyone && r.familyOf(m).isNotEmpty)
+                  Text('Family: ${[for (final f in r.familyOf(m)) '${f.name} ${r.familyCount(m, f)}'].join(', ')}'),
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
                     value: m.percent / 100, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: const Color(0xFFE3E8F6)),

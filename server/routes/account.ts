@@ -4,14 +4,24 @@ import { db, one, transaction } from '../db.js';
 import { env } from '../env.js';
 import { type App, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly } from '../http.js';
 import * as rules from '../rules.js';
+import { familyOf } from './family.js';
 import { checkPin, clearLimit, hashPin, hashToken, isWeakPin, limit, newToken, safeEqual } from '../security.js';
 
-export const ME = `id, name, phone, photo_version, tag, requested_tag, role, must_change_pin, joined_on`;
+const loadMe = (me: { id: string; pending: boolean }) => one(
+  me.pending
+    ? `select id, name, phone, photo_version, null as tag, requested_tag, 'member' as role, false as must_change_pin,
+              null as joined_on, true as pending, ${familyOf('registration_id', 'registrations.id')} as family
+       from registrations where id = $1`
+    : `select id, name, phone, photo_version, tag, requested_tag, role, must_change_pin,
+              joined_on, false as pending, ${familyOf('member_id', 'members.id')} as family
+       from members where id = $1`,
+  [me.id]);
 
-async function startSession(memberId: string) {
+async function startSession(id: string, pending: boolean) {
   const token = newToken();
-  await db().query('insert into sessions (token_hash, member_id) values ($1, $2)', [hashToken(token), memberId]);
-  return { token, me: await one(`select ${ME} from members where id = $1`, [memberId]) };
+  await db().query(
+    `insert into sessions (token_hash, ${pending ? 'registration_id' : 'member_id'}) values ($1, $2)`, [hashToken(token), id]);
+  return { token, me: await loadMe({ id, pending }), ...(pending ? { pending } : {}) };
 }
 
 const hasMainAdmin = async () => !!(await one(`select 1 from members where role = 'main_admin'`));
@@ -81,21 +91,23 @@ export const account = new Hono<App>()
            returning id`,
           [...values, input.tag ?? null, pinHash],
         );
+        // They may have registered normally before finding the setup code.
+        await t.query('delete from registrations where phone = $1', [input.phone]);
         return r.rows[0].id as string;
       });
-      return c.json(await startSession(id));
+      return c.json(await startSession(id, false));
     }
 
     const existing = await one(
       `select 1 from members where phone = $1 and pin_hash is not null and status = 'active'`, [input.phone]);
     if (existing) fail(409, 'This number is already registered. Log in, or ask an admin to reset your PIN.');
-    const added = await one(
-      `insert into registrations (name, phone, photo, photo_type, requested_tag, pin_hash)
-       values ($1, $2, $3, $4, $5, $6) on conflict (phone) do nothing returning id`,
+    const added = await one<{ id: string }>(
+      `insert into registrations (name, phone, photo, photo_type, photo_version, requested_tag, pin_hash)
+       values ($1, $2, $3, $4, case when $3::bytea is null then 0 else 1 end, $5, $6) on conflict (phone) do nothing returning id`,
       [...values, input.tag ?? null, pinHash],
     );
-    if (!added) fail(409, 'This number is already waiting for approval by an admin.');
-    return c.json({ pending: true });
+    if (!added) fail(409, 'This number has already registered. Log in with your PIN.');
+    return c.json(await startSession(added.id, true));
   })
 
   .post('/login', async (c) => {
@@ -108,11 +120,10 @@ export const account = new Hono<App>()
     const member = await one<{ id: string; pin_hash: string }>(
       `select id, pin_hash from members where phone = $1 and status = 'active' and pin_hash is not null`, [phone]);
     const waiting = member ? undefined
-      : await one<{ pin_hash: string }>('select pin_hash from registrations where phone = $1', [phone]);
+      : await one<{ id: string; pin_hash: string }>('select id, pin_hash from registrations where phone = $1', [phone]);
     if (!(await checkPin(pin, member?.pin_hash ?? waiting?.pin_hash))) fail(401, 'Wrong phone number or PIN');
     await clearLimit(phoneKey);
-    if (!member) return c.json({ pending: true });
-    return c.json(await startSession(member.id));
+    return c.json(member ? await startSession(member.id, false) : await startSession(waiting!.id, true));
   })
 
   .post('/logout', signedIn, async (c) => {
@@ -122,7 +133,7 @@ export const account = new Hono<App>()
     return c.json({ ok: true });
   })
 
-  .get('/me', signedIn, async (c) => c.json(await one(`select ${ME} from members where id = $1`, [c.get('me').id])))
+  .get('/me', signedIn, async (c) => c.json(await loadMe(c.get('me'))))
 
   .patch('/me', signedIn, async (c) => {
     const input = await body(c, z.object({
@@ -130,28 +141,33 @@ export const account = new Hono<App>()
       photo: rules.photo.optional(),
       requestedTag: rules.tag.optional(),
     }));
-    const id = c.get('me').id;
-    if (input.name) await db().query('update members set name = $2 where id = $1', [id, input.name]);
+    const me = c.get('me');
+    const { id } = me;
+    const table = me.pending ? 'registrations' : 'members';
+    if (input.name) await db().query(`update ${table} set name = $2 where id = $1`, [id, input.name]);
     if (input.photo) {
       await db().query(
-        'update members set photo = $2, photo_type = $3, photo_version = photo_version + 1 where id = $1',
+        `update ${table} set photo = $2, photo_type = $3, photo_version = photo_version + 1 where id = $1`,
         [id, input.photo.data, input.photo.type]);
     }
     if (input.requestedTag !== undefined) {
-      await db().query('update members set requested_tag = nullif($2, tag) where id = $1', [id, input.requestedTag]);
+      await db().query(
+        `update ${table} set requested_tag = ${me.pending ? '$2' : 'nullif($2, tag)'} where id = $1`, [id, input.requestedTag]);
     }
-    return c.json(await one(`select ${ME} from members where id = $1`, [id]));
+    return c.json(await loadMe(me));
   })
 
   .post('/me/pin', signedIn, async (c) => {
     const { oldPin, newPin } = await body(c, z.object({ oldPin: rules.pin, newPin: rules.pin }));
-    const id = c.get('me').id;
+    const { id, pending } = c.get('me');
+    const table = pending ? 'registrations' : 'members';
     await limit(`pin:${id}`, 5, 15);
     checkNewPin(newPin);
-    const row = await one<{ pin_hash: string }>('select pin_hash from members where id = $1', [id]);
+    const row = await one<{ pin_hash: string }>(`select pin_hash from ${table} where id = $1`, [id]);
     if (!(await checkPin(oldPin, row?.pin_hash))) fail(400, 'Your current PIN is wrong');
-    await db().query('update members set pin_hash = $2, must_change_pin = false where id = $1', [id, await hashPin(newPin)]);
-    await db().query('delete from sessions where member_id = $1 and token_hash <> $2', [id, c.get('tokenHash')]);
+    await db().query(
+      `update ${table} set pin_hash = $2${pending ? '' : ', must_change_pin = false'} where id = $1`, [id, await hashPin(newPin)]);
+    await db().query(`delete from sessions where ${pending ? 'registration_id' : 'member_id'} = $1 and token_hash <> $2`, [id, c.get('tokenHash')]);
     await clearLimit(`pin:${id}`);
     return c.json({ ok: true });
   })
@@ -163,6 +179,11 @@ export const account = new Hono<App>()
        on conflict (token) do update set member_id = excluded.member_id, updated_at = now()`,
       [token, c.get('me').id]);
     return c.json({ ok: true });
+  })
+
+  .get('/me/photo', signedIn, async (c) => {
+    const { id, pending } = c.get('me');
+    return sendPhoto(c, await one(`select photo, photo_type from ${pending ? 'registrations' : 'members'} where id = $1`, [id]));
   })
 
   .get('/members/:id/photo', signedIn, async (c) => {

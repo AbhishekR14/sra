@@ -2,18 +2,46 @@ typedef Json = Map<String, dynamic>;
 
 DateTime _time(dynamic v) => DateTime.parse(v as String).toLocal();
 
+class FamilyMember {
+  const FamilyMember({required this.id, required this.name, this.relation, this.removed = false});
+  FamilyMember.fromJson(Json j) : id = j['id'], name = j['name'], relation = j['relation'], removed = j['removed'];
+  final String id, name;
+  final String? relation;
+
+  /// Removed people are kept only to name them in past attendance.
+  final bool removed;
+
+  static List<FamilyMember> list(dynamic json) =>
+      [for (final f in (json as List? ?? const [])) FamilyMember.fromJson(f as Json)];
+}
+
 /// The people who came, or will come, along with a member.
 class Party {
-  const Party([this.guests = 0, this.names = const []]);
-  factory Party.fromJson(Json j) => Party(j['guests'] as int, List<String>.from(j['guest_names'] as List));
-  final int guests;
-  final List<String> names;
+  const Party([this.guests = 0, this.names = const [], this.familyIds = const []]);
+  factory Party.fromJson(Json j) => Party(
+        j['guests'] as int,
+        List<String>.from(j['guest_names'] as List),
+        List<String>.from(j['family_ids'] as List? ?? const []),
+      );
 
-  Json toRequest() => {'guests': guests, 'guestNames': names};
-  Json toJson() => {'guests': guests, 'guest_names': names};
+  /// Everyone who came along, family included.
+  final int guests;
+
+  /// Names of those who are not on the member's family list.
+  final List<String> names;
+  final List<String> familyIds;
+
+  int get others => guests - familyIds.length;
+
+  Json toRequest() => {'guests': guests, 'guestNames': names, 'familyIds': familyIds};
+  Json toJson() => {'guests': guests, 'guest_names': names, 'family_ids': familyIds};
 
   /// For example "+3 (Meena, Arjun)".
-  String get label => guests == 0 ? 'Came alone' : '+$guests${names.isEmpty ? '' : ' (${names.join(', ')})'}';
+  String label(List<FamilyMember> family) {
+    if (guests == 0) return 'Came alone';
+    final all = [for (final f in family) if (familyIds.contains(f.id)) f.name, ...names];
+    return '+$guests${all.isEmpty ? '' : ' (${all.join(', ')})'}';
+  }
 }
 
 String roleLabel(String role) => switch (role) { 'main_admin' => 'Main admin', 'admin' => 'Admin', _ => 'Member' };
@@ -30,7 +58,9 @@ class Member {
         status = j['status'] ?? 'active',
         joinedOn = j['joined_on'],
         hasLogin = j['has_login'] ?? true,
-        mustChangePin = j['must_change_pin'] ?? false;
+        mustChangePin = j['must_change_pin'] ?? false,
+        pending = j['pending'] ?? false,
+        family = FamilyMember.list(j['family']);
 
   final String id, name, role, status;
 
@@ -39,6 +69,13 @@ class Member {
   final String? phone, tag, requestedTag;
   final int photoVersion;
   final bool hasLogin, mustChangePin;
+
+  /// Registered, but not approved by an admin yet: may look around but not act.
+  final bool pending;
+
+  /// Includes removed people; use [currentFamily] to offer a choice.
+  final List<FamilyMember> family;
+  List<FamilyMember> get currentFamily => family.where((f) => !f.removed).toList();
 
   bool get isAdmin => role != 'member';
   bool get isMainAdmin => role == 'main_admin';
@@ -50,14 +87,17 @@ class Registration {
       : id = j['id'],
         name = j['name'],
         phone = j['phone'],
-        hasPhoto = j['has_photo'],
+        photoVersion = j['photo_version'],
+        family = FamilyMember.list(j['family']),
         tag = j['requested_tag'],
         matches = j['matches'],
         matchHasLeft = j['matches_status'] == 'left',
         createdAt = _time(j['created_at']);
 
   final String id, name, phone;
-  final bool hasPhoto, matchHasLeft;
+  final int photoVersion;
+  final List<FamilyMember> family;
+  final bool matchHasLeft;
   final String? tag, matches;
   final DateTime createdAt;
 }

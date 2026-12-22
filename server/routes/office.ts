@@ -3,8 +3,11 @@ import { z } from 'zod';
 import { one, rows } from '../db.js';
 import { env } from '../env.js';
 import { type App, adminOnly, body, fail, log, signedIn } from '../http.js';
+import { familyOf } from './family.js';
 import { pushToMembers } from '../push.js';
 import { safeEqual } from '../security.js';
+
+interface Came { event_id: string; member_id: string; guests: number; guest_names: string[]; family_ids: string[] }
 
 const NOTICE = 'id, title, body, event_id, created_at';
 
@@ -65,26 +68,28 @@ export const office = new Hono<App>()
          and (e.starts_at at time zone $3)::date < ($2 || '-01')::date + interval '1 month'
        order by e.starts_at`,
       [range.data.from, range.data.to, env.timeZone]);
-    const attendance = await rows<{ event_id: string; member_id: string; guests: number }>(
-      'select event_id, member_id, guests from attendance where event_id = any($1::uuid[])', [events.map((e) => e.id)]);
-    const people = await rows(`select id, name, phone, tag, status, joined_on from members order by lower(name), id`);
+    const attendance = await rows<Came>(
+      'select event_id, member_id, guests, guest_names, family_ids from attendance where event_id = any($1::uuid[])', [events.map((e) => e.id)]);
+    const people = await rows(`select id, name, phone, tag, status, joined_on, ${familyOf('member_id', 'members.id')} as family from members order by lower(name), id`);
 
-    const byMember = new Map<string, Map<string, number>>();
+    const byMember = new Map<string, Map<string, Came>>();
     for (const a of attendance) {
       if (!byMember.has(a.member_id)) byMember.set(a.member_id, new Map());
-      byMember.get(a.member_id)!.set(a.event_id, a.guests);
+      byMember.get(a.member_id)!.set(a.event_id, a);
     }
     const members = people.flatMap((m) => {
-      const attended = byMember.get(m.id) ?? new Map<string, number>();
+      const attended = byMember.get(m.id) ?? new Map<string, Came>();
       if (m.status === 'left' && !attended.size) return [];
       // Events from before someone joined do not count against them.
       const held = events.filter((e) => !m.joined_on || e.day >= m.joined_on || attended.has(e.id)).length;
       return [{
         id: m.id, name: m.name, phone: m.phone, tag: m.tag, status: m.status,
-        attended: Object.fromEntries(attended),
+        family: m.family,
+        attended: Object.fromEntries([...attended].map(([id, a]) => [id, a.guests])),
+        came: Object.fromEntries([...attended].map(([id, a]) => [id, { guest_names: a.guest_names, family_ids: a.family_ids }])),
         count: attended.size,
         held,
-        guests: [...attended.values()].reduce((a, b) => a + b, 0),
+        guests: [...attended.values()].reduce((sum, a) => sum + a.guests, 0),
       }];
     });
     return c.json({ events, members });

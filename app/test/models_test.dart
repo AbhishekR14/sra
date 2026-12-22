@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sra/export.dart';
 import 'package:sra/import.dart';
 import 'package:sra/models.dart';
 
@@ -70,5 +71,40 @@ void main() {
       (name: 'Bad Number', phone: '12345'),
       (name: 'Anil Kumar', phone: '9845010000'),
     ]);
+  });
+
+  test('report choices: members only or everyone, who came or the full list', () {
+    final report = Report(DateTime(2026), DateTime(2026, 12), {
+      'events': [
+        {'id': 'e', 'name': 'Habba', 'venue': '', 'starts_at': '2026-09-13T12:00:00Z', 'members': 1, 'guests': 4},
+      ],
+      'members': [
+        {
+          'name': 'Asha', 'status': 'active', 'count': 1, 'held': 1, 'guests': 4,
+          'attended': {'e': 4},
+          'came': {'e': {'guest_names': ['Ravi'], 'family_ids': ['m']}},
+          'family': [
+            {'id': 'm', 'name': 'Meena', 'relation': 'Daughter', 'removed': true},
+            {'id': 'k', 'name': 'Kiran', 'relation': null, 'removed': false},
+          ],
+        },
+        {'name': 'Bala', 'status': 'active', 'count': 0, 'held': 1, 'guests': 0, 'attended': <String, dynamic>{}, 'came': <String, dynamic>{}, 'family': []},
+      ],
+    });
+    final event = report.events.single, asha = report.allMembers.first;
+    expect(report.members.map((m) => m.name), ['Asha']);
+    expect(report.attendees(event).map((a) => a.name), ['Asha']);
+    expect(report.totalFor(event), 1);
+
+    report
+      ..everyone = true
+      ..fullList = true;
+    expect(report.members.map((m) => m.name), ['Asha', 'Bala']);
+    expect(report.attendees(event).map((a) => a.name), ['Asha', 'Meena', 'Ravi', '2 more (no name given)']);
+    expect(report.totalFor(event), 5);
+    expect(report.familyOf(asha).map((f) => f.name), ['Meena', 'Kiran']);
+    report.fullList = false;
+    expect(report.familyOf(asha).map((f) => f.name), ['Meena']);
+    expect(asha.attended['e']!.label(asha.family), '+4 (Meena, Ravi)');
   });
 }

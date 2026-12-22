@@ -143,7 +143,11 @@ class _CheckinScreenState extends State<CheckinScreen> {
         const Text('You are already marked present. You can still correct the number of people.'),
         const SizedBox(height: 14),
       ],
-      PartyEditor(initial: initial, label: 'How many people came with you?', onChanged: (p) => _party = p),
+      PartyEditor(
+          initial: initial,
+          family: context.watch<Store>().me?.family ?? const [],
+          label: 'Who came with you?',
+          onChanged: (p) => _party = p),
       const SizedBox(height: 24),
       ActionButton(label: 'I am here', icon: Icons.where_to_vote_outlined, onPressed: () => _checkIn(_party ?? initial)),
       const SizedBox(height: 12),
@@ -157,7 +161,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
         const SizedBox(height: 12),
         const Text('You are marked present',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-        Text(e.attended?.label ?? '', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+        Text(e.attended?.label(context.read<Store>().me?.family ?? const []) ?? '', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
         const SizedBox(height: 24),
         FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
       ];

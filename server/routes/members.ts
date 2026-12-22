@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { db, one, rows, transaction } from '../db.js';
 import { type App, type Me, adminOnly, body, fail, idParam, log, mainAdminOnly, signedIn } from '../http.js';
 import * as rules from '../rules.js';
+import { familyOf } from './family.js';
 import { hashPin, randomPin } from '../security.js';
 
-const FIELDS = `id, name, phone, photo_version, tag, requested_tag, role, status, joined_on, pin_hash is not null as has_login`;
+const FIELDS = `id, name, phone, photo_version, tag, requested_tag, role, status, joined_on, pin_hash is not null as has_login,
+  ${familyOf('member_id', 'members.id')} as family`;
 
 interface Target { id: string; name: string; role: string; status: string; tag: string | null; requested_tag: string | null }
 
@@ -157,7 +159,8 @@ export const members = new Hono<App>()
   })
 
   .get('/registrations', async (c) => c.json(await rows(
-    `select r.id, r.name, r.phone, r.photo is not null as has_photo, r.requested_tag, r.created_at,
+    `select r.id, r.name, r.phone, r.photo is not null as has_photo, r.photo_version, r.requested_tag,
+            ${familyOf('registration_id', 'r.id')} as family, r.created_at,
             m.name as matches, m.status as matches_status
      from registrations r left join members m on m.phone = r.phone order by r.created_at`)))
 
@@ -165,7 +168,7 @@ export const members = new Hono<App>()
     const { approveTag } = await body(c, z.object({ approveTag: z.boolean().default(false) }));
     const me = c.get('me');
     const memberId = await transaction(async (t) => {
-      const r = (await t.query('delete from registrations where id = $1 returning *', [idParam(c)])).rows[0];
+      const r = (await t.query('select * from registrations where id = $1 for update', [idParam(c)])).rows[0];
       if (!r) fail(409, 'This request was already handled');
       // An entry the admins typed in earlier is taken over, keeping its attendance history.
       const saved = await t.query(
@@ -186,8 +189,17 @@ export const members = new Hono<App>()
          returning id`,
         [r.name, r.phone, r.photo, r.photo_type, r.pin_hash, r.requested_tag, approveTag]);
       if (!saved.rowCount) fail(409, 'This number already belongs to a registered member');
+      const id = saved.rows[0].id as string;
+      // Whoever is logged in and waiting simply carries on as a member.
+      await t.query('delete from sessions where member_id = $1', [id]);
+      await t.query('update sessions set member_id = $1, registration_id = null where registration_id = $2', [id, r.id]);
+      await t.query(
+        `update family_members f set member_id = $1, registration_id = null where registration_id = $2 and not exists (
+           select 1 from family_members x where x.member_id = $1 and not x.removed and lower(x.name) = lower(f.name))`,
+        [id, r.id]);
+      await t.query('delete from registrations where id = $1', [r.id]);
       await log(me, `Approved registration of ${r.name}`, t);
-      return saved.rows[0].id as string;
+      return id;
     });
     return c.json(await show(memberId));
   })

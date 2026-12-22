@@ -104,7 +104,7 @@ class Avatar extends StatelessWidget {
   const Avatar({super.key, required this.name, this.path, this.version = 0, this.bytes, this.radius = 22});
   Avatar.member(Member m, {super.key, this.radius = 22})
       : name = m.name,
-        path = '/members/${m.id}/photo',
+        path = m.pending ? '/me/photo' : '/members/${m.id}/photo',
         version = m.photoVersion,
         bytes = null;
 
@@ -129,7 +129,7 @@ class Avatar extends StatelessWidget {
       child: Text(initials, style: TextStyle(fontSize: radius * 0.7, fontWeight: FontWeight.w600)),
     );
     if (version == 0 || path == null) return fallback;
-    final key = '$path?$version';
+    final key = '$path?$version ${context.read<Store>().me?.id}';
     final photo = _loaded[key] ??= context.read<Store>().api.bytes(path!).then<Uint8List?>((b) => b).catchError((_) {
       _loaded.remove(key);
       return null;
@@ -211,10 +211,11 @@ class InfoBar extends StatelessWidget {
       );
 }
 
-/// Asks how many people came along, with an optional name for each.
+/// Asks who came along: family members by name, and a number of others.
 class PartyEditor extends StatefulWidget {
-  const PartyEditor({super.key, required this.initial, required this.onChanged, required this.label});
+  const PartyEditor({super.key, required this.initial, required this.family, required this.onChanged, required this.label});
   final Party initial;
+  final List<FamilyMember> family;
   final String label;
   final ValueChanged<Party> onChanged;
 
@@ -223,15 +224,16 @@ class PartyEditor extends StatefulWidget {
 }
 
 class _PartyEditorState extends State<PartyEditor> {
-  late int _count = widget.initial.guests;
+  late final Set<String> _family = {...widget.initial.familyIds};
+  late int _others = widget.initial.others;
   late final List<TextEditingController> _names = [
-    for (var i = 0; i < _count; i++)
+    for (var i = 0; i < _others; i++)
       TextEditingController(text: i < widget.initial.names.length ? widget.initial.names[i] : ''),
   ];
 
-  void _set(int count) {
+  void _setOthers(int count) {
     setState(() {
-      _count = count;
+      _others = count;
       while (_names.length < count) {
         _names.add(TextEditingController());
       }
@@ -240,8 +242,9 @@ class _PartyEditorState extends State<PartyEditor> {
   }
 
   void _report() => widget.onChanged(Party(
-        _count,
-        [for (final c in _names.take(_count)) if (c.text.trim().isNotEmpty) c.text.trim()],
+        _family.length + _others,
+        [for (final c in _names.take(_others)) if (c.text.trim().isNotEmpty) c.text.trim()],
+        _family.toList(),
       ));
 
   @override
@@ -253,31 +256,53 @@ class _PartyEditorState extends State<PartyEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text(widget.label, style: const TextStyle(fontSize: 16))),
-          IconButton.filledTonal(
-              tooltip: 'One less', onPressed: _count == 0 ? null : () => _set(_count - 1), icon: const Icon(Icons.remove)),
-          SizedBox(
-            width: 44,
-            child: Text('$_count',
-                textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          ),
-          IconButton.filledTonal(
-              tooltip: 'One more', onPressed: _count == 50 ? null : () => _set(_count + 1), icon: const Icon(Icons.add)),
-        ]),
-        for (var i = 0; i < _count; i++)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TextField(
-              controller: _names[i],
-              maxLength: 80,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: 'Name of person ${i + 1} (optional)', counterText: '', isDense: true),
-              onChanged: (_) => _report(),
+  Widget build(BuildContext context) {
+    // Someone removed from the family list still shows if they were part of this answer.
+    final family = widget.family.where((f) => !f.removed || widget.initial.familyIds.contains(f.id)).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(widget.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      if (family.isNotEmpty) ...[
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final f in family)
+            FilterChip(
+              label: Text(f.name, style: const TextStyle(fontSize: 16)),
+              selected: _family.contains(f.id),
+              onSelected: (on) {
+                setState(() => on ? _family.add(f.id) : _family.remove(f.id));
+                _report();
+              },
             ),
+        ]),
+        const SizedBox(height: 8),
+      ],
+      Row(children: [
+        Expanded(child: Text(family.isEmpty ? 'Number of people' : 'Others', style: const TextStyle(fontSize: 16))),
+        IconButton.filledTonal(
+            tooltip: 'One less', onPressed: _others == 0 ? null : () => _setOthers(_others - 1), icon: const Icon(Icons.remove)),
+        SizedBox(
+          width: 44,
+          child: Text('$_others',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        ),
+        IconButton.filledTonal(
+            tooltip: 'One more',
+            onPressed: _others + _family.length >= 50 ? null : () => _setOthers(_others + 1),
+            icon: const Icon(Icons.add)),
+      ]),
+      for (var i = 0; i < _others; i++)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: TextField(
+            controller: _names[i],
+            maxLength: 80,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(labelText: 'Name of person ${i + 1} (optional)', counterText: '', isDense: true),
+            onChanged: (_) => _report(),
           ),
-      ]);
+        ),
+    ]);
+  }
 }
 
 class PinField extends StatelessWidget {
