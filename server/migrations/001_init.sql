@@ -11,7 +11,7 @@ create table members (
   status text not null default 'active' check (status in ('active', 'left')),
   pin_hash text,
   must_change_pin boolean not null default false,
-  joined_on date not null default current_date,
+  joined_on date, -- empty for long-time members: every event counts for them
   created_at timestamptz not null default now()
 );
 

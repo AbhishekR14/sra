@@ -32,7 +32,10 @@ class Member {
         hasLogin = j['has_login'] ?? true,
         mustChangePin = j['must_change_pin'] ?? false;
 
-  final String id, name, role, status, joinedOn;
+  final String id, name, role, status;
+
+  /// Empty for long-time members, for whom every event counts.
+  final String? joinedOn;
   final String? phone, tag, requestedTag;
   final int photoVersion;
   final bool hasLogin, mustChangePin;

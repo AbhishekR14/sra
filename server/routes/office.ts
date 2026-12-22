@@ -78,7 +78,7 @@ export const office = new Hono<App>()
       const attended = byMember.get(m.id) ?? new Map<string, number>();
       if (m.status === 'left' && !attended.size) return [];
       // Events from before someone joined do not count against them.
-      const held = events.filter((e) => e.day >= m.joined_on || attended.has(e.id)).length;
+      const held = events.filter((e) => !m.joined_on || e.day >= m.joined_on || attended.has(e.id)).length;
       return [{
         id: m.id, name: m.name, phone: m.phone, tag: m.tag, status: m.status,
         attended: Object.fromEntries(attended),

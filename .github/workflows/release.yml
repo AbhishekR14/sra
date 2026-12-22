@@ -1,0 +1,59 @@
+# Builds the Android app and publishes it as a GitHub release.
+# Run it from the Actions tab: "Release Android app" > "Run workflow" > type the new version.
+name: Release Android app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version, higher than the last one (for example 1.0.1)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      API_URL: ${{ vars.API_URL }}
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check settings
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || fail "Version must look like 1.0.1"
+          [[ "$API_URL" =~ ^https://[^/]+$ ]] || fail "Set the variable API_URL to the website address, like https://example.vercel.app with no / at the end"
+          [[ -n "$KEYSTORE" && -n "$PASSWORD" ]] || fail "Add the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD"
+          base64 -d <<< "$KEYSTORE" > app/android/release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=sra\nkeyPassword=%s\n' "$PASSWORD" "$PASSWORD" > app/android/key.properties
+
+      - name: Build
+        run: |
+          source scripts/use-flutter.sh
+          IFS=. read -r major minor patch <<< "$VERSION"
+          cd app
+          flutter build apk --release --target-platform android-arm,android-arm64 \
+            --build-name "$VERSION" --build-number $((10#$major * 10000 + 10#$minor * 100 + 10#$patch)) \
+            --dart-define=API_URL="$API_URL" \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID"
+          mv build/app/outputs/flutter-apk/app-release.apk ../sra.apk
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" sra.apk --target "$GITHUB_SHA" --title "Version $VERSION" --notes "Download **sra.apk** below and open it on your Android phone."

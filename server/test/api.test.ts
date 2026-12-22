@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import pg from 'pg';
 
@@ -241,6 +242,13 @@ test('report covers exactly the chosen months, in Indian time', async () => {
   assert.deepEqual(r.events.map((e: any) => e.name), ['First', 'Last']);
   const row = r.members.find((m: any) => m.id === p.id);
   assert.deepEqual([row.count, row.held, row.guests], [1, 2, 4]);
+  const held = async (joinedOn: string | null) => {
+    await ok('PATCH', `/members/${p.id}`, main.token, { joinedOn });
+    return (await ok('GET', '/report?from=2026-03&to=2026-04', main.token)).members.find((m: any) => m.id === p.id).held;
+  };
+  assert.equal(await held('2026-04-10'), 2); // the one attended still counts
+  assert.equal(await held('2026-05-01'), 1);
+  assert.equal(await held(null), 2);
   assert.equal((await call('GET', '/report?from=2026-05&to=2026-04', main.token)).status, 400);
 });
 
@@ -258,4 +266,38 @@ test('notices are saved even when push is not set up', async () => {
   const r = await ok('POST', '/notices', main.token, { title: 'Meeting', body: 'Sunday 10 AM' });
   assert.deepEqual([r.phones, r.pushReady], [0, false]);
   assert.equal((await ok('GET', '/notices', main.token)).length, 1);
+});
+
+test('push goes to active members only, and forgets uninstalled phones', async (t) => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({
+    project_id: 'demo', client_email: 'x@demo', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  });
+  t.after(() => { delete process.env.FIREBASE_SERVICE_ACCOUNT; });
+  const m = await join('Member', '9000000012');
+  const gone = await join('Moved', '9000000013');
+  await ok('POST', '/devices', main.token, { token: 'phone-of-main' });
+  await ok('POST', '/devices', m.token, { token: 'uninstalled-phone' });
+  await ok('POST', '/devices', gone.token, { token: 'phone-of-moved' });
+  await ok('PATCH', `/members/${gone.me.id}`, main.token, { status: 'left' });
+
+  const sent: any[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: any) => {
+    if (url === 'https://oauth2.googleapis.com/token') {
+      const [head, claims, signature] = init.body.get('assertion').split('.');
+      assert.ok(createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(publicKey, signature, 'base64url'));
+      return Response.json({ access_token: 'google', expires_in: 3600 });
+    }
+    assert.equal(url, 'https://fcm.googleapis.com/v1/projects/demo/messages:send');
+    assert.equal(init.headers.authorization, 'Bearer google');
+    const { message } = JSON.parse(init.body);
+    sent.push(message);
+    return new Response('{}', { status: message.token === 'uninstalled-phone' ? 404 : 200 });
+  });
+  const r = await ok('POST', '/notices', main.token, { title: 'Meeting', body: 'Sunday 10 AM' });
+  assert.deepEqual([r.phones, r.pushReady], [1, true]);
+  assert.deepEqual(sent.map((x) => x.token).sort(), ['phone-of-main', 'uninstalled-phone']);
+  assert.deepEqual(sent[0].notification, { title: 'Meeting', body: 'Sunday 10 AM' });
+  await ok('POST', '/notices', main.token, { title: 'Again', body: 'Sunday 10 AM' });
+  assert.equal(sent.length, 3);
 });

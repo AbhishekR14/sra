@@ -28,9 +28,9 @@ export async function migrate(url: string) {
 }
 
 if (process.argv[1]?.endsWith('migrate.ts')) {
-  // Migrations need a direct connection, which Neon exposes separately from the pooled one.
-  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL is not set');
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+  // The lock above needs a direct connection. Neon's direct address is its pooled one without "-pooler".
+  const url = process.env.DATABASE_URL.replace('-pooler.', '.');
   await migrate(url);
   console.log('Database is up to date');
 }

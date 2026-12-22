@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -60,5 +61,14 @@ void main() {
     sheet.appendRow([TextCellValue('Ravi'), const DoubleCellValue(9876543211)]);
     expect(readMemberFile('list.XLSX', Uint8List.fromList(book.encode()!)),
         [(name: 'Asha', phone: '9876543210'), (name: 'Ravi', phone: '9876543211')]);
+  });
+
+  test('Excel import reads files saved by other programs', () {
+    expect(readMemberFile('x.xlsx', File('test/files/other_program.xlsx').readAsBytesSync()), [
+      (name: 'Vasudha Hegde', phone: '9731100001'),
+      (name: 'Yashas Gowda', phone: '+91 97311 00002'),
+      (name: 'Bad Number', phone: '12345'),
+      (name: 'Anil Kumar', phone: '9845010000'),
+    ]);
   });
 }

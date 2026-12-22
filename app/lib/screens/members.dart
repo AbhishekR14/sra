@@ -361,7 +361,7 @@ class _MemberEditorState extends State<MemberEditor> {
   late final _name = TextEditingController(text: _old?.name);
   late final _phone = TextEditingController(text: _old?.phone);
   late String _tag = _old?.tag ?? '';
-  late DateTime _joined = _old == null ? DateTime.now() : DateTime.parse(_old.joinedOn);
+  late DateTime? _joined = DateTime.tryParse(_old?.joinedOn ?? '');
 
   @override
   void dispose() {
@@ -376,7 +376,7 @@ class _MemberEditorState extends State<MemberEditor> {
       'name': _name.text,
       'phone': _phone.text.trim(),
       'tag': _tag,
-      'joinedOn': _joined.toIso8601String().substring(0, 10),
+      'joinedOn': _joined?.toIso8601String().substring(0, 10),
     };
     store.putMember(_old == null
         ? await store.api.post('/members', body)
@@ -388,6 +388,7 @@ class _MemberEditorState extends State<MemberEditor> {
       _name.clear();
       _phone.clear();
       _tag = '';
+      _joined = null;
     });
   }
 
@@ -424,10 +425,16 @@ class _MemberEditorState extends State<MemberEditor> {
                   ListTile(
                     leading: const Icon(Icons.event_available_outlined),
                     title: const Text('Member since'),
-                    subtitle: Text('${dayFormat.format(_joined)}. Earlier events do not count as missed.'),
+                    subtitle: Text(_joined == null
+                        ? 'Long-time member. Set a date only for someone who moved in recently.'
+                        : '${dayFormat.format(_joined!)}. Earlier events do not count as missed.'),
+                    trailing: _joined == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear date', onPressed: () => setState(() => _joined = null), icon: const Icon(Icons.close)),
                     onTap: () async {
                       final d = await showDatePicker(
-                          context: context, initialDate: _joined, firstDate: DateTime(1980), lastDate: DateTime.now().add(const Duration(days: 1)));
+                          context: context, initialDate: _joined ?? DateTime.now(), firstDate: DateTime(1980), lastDate: DateTime.now().add(const Duration(days: 1)));
                       if (d != null && mounted) setState(() => _joined = d);
                     },
                   ),

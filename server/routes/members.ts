@@ -38,11 +38,11 @@ export const members = new Hono<App>()
 
   .post('/members', async (c) => {
     const input = await body(c, z.object({
-      name: rules.name, phone: optionalPhone.default(null), tag: rules.tag.default(null), joinedOn: date.optional(),
+      name: rules.name, phone: optionalPhone.default(null), tag: rules.tag.default(null), joinedOn: date.nullable().default(null),
     }));
     const m = await one<{ id: string }>(
-      `insert into members (name, phone, tag, joined_on) values ($1, $2, $3, coalesce($4::date, current_date)) returning id`,
-      [input.name, input.phone, input.tag, input.joinedOn ?? null],
+      `insert into members (name, phone, tag, joined_on) values ($1, $2, $3, $4) returning id`,
+      [input.name, input.phone, input.tag, input.joinedOn],
     ).catch(duplicatePhone);
     await log(c.get('me'), `Added member ${input.name}`);
     return c.json(await show(m!.id));
@@ -76,7 +76,7 @@ export const members = new Hono<App>()
     const me = c.get('me');
     const m = await target(me, idParam(c));
     const input = await body(c, z.object({
-      name: rules.name, phone: optionalPhone, tag: rules.tag, joinedOn: date, status: z.enum(['active', 'left']),
+      name: rules.name, phone: optionalPhone, tag: rules.tag, joinedOn: date.nullable(), status: z.enum(['active', 'left']),
     }).partial());
     if (input.status === 'left' && m.role !== 'member') {
       fail(400, 'Remove their admin rights first');

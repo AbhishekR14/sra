@@ -61,3 +61,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Only emulators use x86_64, and the APK is shared over WhatsApp, so keep it small.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { it.packaging.jniLibs.excludes.add("lib/x86_64/**") }
+}

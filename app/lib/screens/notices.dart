@@ -108,19 +108,20 @@ class _NoticeEditorState extends State<NoticeEditor> {
           padding: const EdgeInsets.all(16),
           child: PageWidth(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TextField(
-                  controller: _title,
-                  maxLength: 100,
-                  readOnly: _sent != null,
-                  decoration: const InputDecoration(labelText: 'Title')),
-              const SizedBox(height: 6),
-              TextField(
-                  controller: _body,
-                  minLines: 4,
-                  maxLines: null,
-                  maxLength: 1000,
-                  readOnly: _sent != null,
-                  decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true)),
+              if (_sent == null) ...[
+                TextField(controller: _title, maxLength: 100, decoration: const InputDecoration(labelText: 'Title')),
+                const SizedBox(height: 6),
+                TextField(
+                    controller: _body,
+                    minLines: 4,
+                    maxLines: null,
+                    maxLength: 1000,
+                    decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true)),
+              ] else ...[
+                Text(_title.text.trim(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Text(_body.text.trim(), style: const TextStyle(fontSize: 16, height: 1.4)),
+              ],
               const SizedBox(height: 14),
               if (_sent == null)
                 ActionButton(label: 'Send to all members', icon: Icons.send, onPressed: _send)

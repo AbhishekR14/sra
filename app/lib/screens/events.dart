@@ -43,7 +43,7 @@ class EventsTab extends StatelessWidget {
               ),
               if (store.events.isEmpty)
                 const EmptyState(icon: Icons.event_outlined, text: 'No events yet. New events will appear here.'),
-              if (upcoming.isNotEmpty) const SectionTitle('Upcoming'),
+              if (upcoming.isNotEmpty) const SectionTitle('Now and upcoming'),
               for (final e in upcoming) _EventCard(e),
               if (past.isNotEmpty) const SectionTitle('Past events'),
               for (final e in past) _EventCard(e),
