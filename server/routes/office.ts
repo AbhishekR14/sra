@@ -1,0 +1,101 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { one, rows } from '../db.js';
+import { env } from '../env.js';
+import { type App, adminOnly, body, fail, log, signedIn } from '../http.js';
+import { pushToMembers } from '../push.js';
+import { safeEqual } from '../security.js';
+
+const NOTICE = 'id, title, body, event_id, created_at';
+
+/** Sends one reminder the day before and one on the day of each event. Safe to run repeatedly. */
+export async function sendReminders(): Promise<number> {
+  const due = await rows<{ id: string; name: string; venue: string; days: number; time: string }>(
+    `select id, name, venue, (starts_at at time zone $1)::date - (now() at time zone $1)::date as days,
+            trim(to_char(starts_at at time zone $1, 'FMHH12:MI AM')) as time
+     from events
+     where remind and not cancelled and starts_at > now()
+       and (starts_at at time zone $1)::date - (now() at time zone $1)::date in (0, 1)`,
+    [env.timeZone]);
+  let sent = 0;
+  for (const e of due) {
+    const title = `${e.days ? 'Tomorrow' : 'Today'}: ${e.name}`;
+    const text = `${e.time}${e.venue ? ` at ${e.venue}` : ''}`;
+    const isNew = await one(
+      `insert into notices (title, body, event_id, reminder_key) values ($1, $2, $3, $4)
+       on conflict (reminder_key) do nothing returning id`,
+      [title, text, e.id, `${e.id}:${e.days}`]);
+    if (isNew) {
+      await pushToMembers(title, text, e.id);
+      sent++;
+    }
+  }
+  return sent;
+}
+
+export const office = new Hono<App>()
+  .get('/notices', signedIn, async (c) =>
+    c.json(await rows(`select ${NOTICE} from notices order by created_at desc limit 100`)))
+
+  .post('/notices', signedIn, adminOnly, async (c) => {
+    const input = await body(c, z.object({
+      title: z.string().trim().min(2, 'Enter a title').max(100),
+      body: z.string().trim().min(2, 'Enter a message').max(1000),
+      eventId: z.uuid().nullable().default(null),
+    }));
+    const notice = await one(
+      `insert into notices (title, body, event_id, created_by) values ($1, $2, $3, $4) returning ${NOTICE}`,
+      [input.title, input.body, input.eventId, c.get('me').id]);
+    await log(c.get('me'), `Sent notification "${input.title}"`);
+    const phones = await pushToMembers(input.title, input.body, input.eventId);
+    return c.json({ notice, phones, pushReady: !!env.firebaseServiceAccount });
+  })
+
+  .get('/report', signedIn, adminOnly, async (c) => {
+    const range = z.object({ from: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), to: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
+      .safeParse(c.req.query());
+    if (!range.success || range.data.from > range.data.to) fail(400, 'Choose a valid range of months');
+    const events = await rows(
+      `select e.id, e.name, e.venue, e.starts_at, (e.starts_at at time zone $3)::date as day,
+         (select count(*)::int from attendance a where a.event_id = e.id) as members,
+         (select coalesce(sum(guests), 0)::int from attendance a where a.event_id = e.id) as guests
+       from events e
+       where not e.cancelled and e.starts_at <= now()
+         and (e.starts_at at time zone $3)::date >= ($1 || '-01')::date
+         and (e.starts_at at time zone $3)::date < ($2 || '-01')::date + interval '1 month'
+       order by e.starts_at`,
+      [range.data.from, range.data.to, env.timeZone]);
+    const attendance = await rows<{ event_id: string; member_id: string; guests: number }>(
+      'select event_id, member_id, guests from attendance where event_id = any($1::uuid[])', [events.map((e) => e.id)]);
+    const people = await rows(`select id, name, phone, tag, status, joined_on from members order by lower(name), id`);
+
+    const byMember = new Map<string, Map<string, number>>();
+    for (const a of attendance) {
+      if (!byMember.has(a.member_id)) byMember.set(a.member_id, new Map());
+      byMember.get(a.member_id)!.set(a.event_id, a.guests);
+    }
+    const members = people.flatMap((m) => {
+      const attended = byMember.get(m.id) ?? new Map<string, number>();
+      if (m.status === 'left' && !attended.size) return [];
+      // Events from before someone joined do not count against them.
+      const held = events.filter((e) => e.day >= m.joined_on || attended.has(e.id)).length;
+      return [{
+        id: m.id, name: m.name, phone: m.phone, tag: m.tag, status: m.status,
+        attended: Object.fromEntries(attended),
+        count: attended.size,
+        held,
+        guests: [...attended.values()].reduce((a, b) => a + b, 0),
+      }];
+    });
+    return c.json({ events, members });
+  })
+
+  .get('/activity', signedIn, adminOnly, async (c) => c.json(await rows(
+    `select l.id, l.action, l.created_at, m.name as actor from activity_log l
+     left join members m on m.id = l.actor_id order by l.id desc limit 200`)))
+
+  // Called once a day by the hosting provider's scheduler.
+  .get('/cron/reminders', async (c) => {
+    if (!env.cronSecret || !safeEqual(c.req.header('authorization') ?? '', `Bearer ${env.cronSecret}`)) fail(401, 'Not allowed');
+    return c.json({ sent: await sendReminders() });
+  });

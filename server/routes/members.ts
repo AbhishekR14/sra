@@ -1,0 +1,200 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { db, one, rows, transaction } from '../db.js';
+import { type App, type Me, adminOnly, body, fail, idParam, log, mainAdminOnly, signedIn } from '../http.js';
+import * as rules from '../rules.js';
+import { hashPin, randomPin } from '../security.js';
+
+const FIELDS = `id, name, phone, photo_version, tag, requested_tag, role, status, joined_on, pin_hash is not null as has_login`;
+
+interface Target { id: string; name: string; role: string; status: string; tag: string | null; requested_tag: string | null }
+
+/** Loads a member an admin wants to change. Only main admins may change other admins. */
+async function target(me: Me, id: string): Promise<Target> {
+  const m = await one<Target>('select id, name, role, status, tag, requested_tag from members where id = $1', [id]);
+  if (!m) fail(404, 'Member not found');
+  if (m.role !== 'member' && m.id !== me.id && me.role !== 'main_admin') {
+    fail(403, 'Only a main admin can change another admin');
+  }
+  return m;
+}
+
+function duplicatePhone(e: unknown): never {
+  if ((e as { code?: string }).code === '23505') fail(409, 'Another member already has this phone number');
+  throw e;
+}
+
+const show = (id: string) => one(`select ${FIELDS} from members where id = $1`, [id]);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid date');
+const optionalPhone = z.union([z.literal('').transform(() => null), z.null(), rules.phone]);
+
+export const members = new Hono<App>()
+  .use('/members', signedIn, adminOnly)
+  .use('/members/*', signedIn, adminOnly)
+  .use('/registrations', signedIn, adminOnly)
+  .use('/registrations/*', signedIn, adminOnly)
+
+  .get('/members', async (c) => c.json(await rows(`select ${FIELDS} from members order by lower(name), id`)))
+
+  .post('/members', async (c) => {
+    const input = await body(c, z.object({
+      name: rules.name, phone: optionalPhone.default(null), tag: rules.tag.default(null), joinedOn: date.optional(),
+    }));
+    const m = await one<{ id: string }>(
+      `insert into members (name, phone, tag, joined_on) values ($1, $2, $3, coalesce($4::date, current_date)) returning id`,
+      [input.name, input.phone, input.tag, input.joinedOn ?? null],
+    ).catch(duplicatePhone);
+    await log(c.get('me'), `Added member ${input.name}`);
+    return c.json(await show(m!.id));
+  })
+
+  // Rows that cannot be used are reported back instead of failing the whole import.
+  .post('/members/import', async (c) => {
+    const input = await body(c, z.object({
+      rows: z.array(z.object({ name: z.string(), phone: z.string().default('') })).min(1).max(2000, 'At most 2000 rows at a time'),
+    }));
+    let added = 0;
+    const skipped: { row: number; name: string; reason: string }[] = [];
+    await transaction(async (t) => {
+      for (const [i, r] of input.rows.entries()) {
+        const skip = (reason: string) => skipped.push({ row: i + 1, name: r.name, reason });
+        const name = rules.name.safeParse(r.name);
+        const phone = r.phone.trim() ? rules.normalisePhone(r.phone) : null;
+        if (!name.success) { skip(name.error.issues[0].message); continue; }
+        if (r.phone.trim() && !phone) { skip(`Invalid phone number ${r.phone}`); continue; }
+        const done = await t.query(
+          'insert into members (name, phone) values ($1, $2) on conflict (phone) do nothing', [name.data, phone]);
+        if (done.rowCount) added++;
+        else skip('Phone number is already in the list');
+      }
+      await log(c.get('me'), `Imported ${added} members`, t);
+    });
+    return c.json({ added, skipped });
+  })
+
+  .patch('/members/:id', async (c) => {
+    const me = c.get('me');
+    const m = await target(me, idParam(c));
+    const input = await body(c, z.object({
+      name: rules.name, phone: optionalPhone, tag: rules.tag, joinedOn: date, status: z.enum(['active', 'left']),
+    }).partial());
+    if (input.status === 'left' && m.role !== 'member') {
+      fail(400, 'Remove their admin rights first');
+    }
+    await transaction(async (t) => {
+      const set = (column: string, value: unknown) =>
+        t.query(`update members set ${column} = $2 where id = $1`, [m.id, value]);
+      if (input.name !== undefined) await set('name', input.name);
+      if (input.phone !== undefined) await set('phone', input.phone).catch(duplicatePhone);
+      if (input.tag !== undefined) {
+        await t.query('update members set tag = $2, requested_tag = nullif(requested_tag, $2) where id = $1', [m.id, input.tag]);
+      }
+      if (input.joinedOn !== undefined) await set('joined_on', input.joinedOn);
+      if (input.status !== undefined) {
+        await set('status', input.status);
+        if (input.status === 'left') {
+          await t.query('delete from sessions where member_id = $1', [m.id]);
+          await t.query('delete from devices where member_id = $1', [m.id]);
+        }
+      }
+      await log(me, input.status && input.status !== m.status
+        ? `Marked ${m.name} as ${input.status === 'left' ? 'moved out' : 'active'}`
+        : `Edited member ${input.name ?? m.name}`, t);
+    });
+    return c.json(await show(m.id));
+  })
+
+  .post('/members/:id/tag', async (c) => {
+    const me = c.get('me');
+    const m = await target(me, idParam(c));
+    const { approve } = await body(c, z.object({ approve: z.boolean() }));
+    if (!m.requested_tag) fail(409, 'This request was already handled');
+    // Matching on the requested tag means a request changed meanwhile is never approved unseen.
+    await db().query(
+      approve
+        ? 'update members set tag = requested_tag, requested_tag = null where id = $1 and requested_tag = $2'
+        : 'update members set requested_tag = null where id = $1 and requested_tag = $2',
+      [m.id, m.requested_tag]);
+    await log(me, `${approve ? 'Approved' : 'Rejected'} tag "${m.requested_tag}" for ${m.name}`);
+    return c.json(await show(m.id));
+  })
+
+  .post('/members/:id/reset-pin', async (c) => {
+    const me = c.get('me');
+    const m = await target(me, idParam(c));
+    if (m.status !== 'active') fail(400, 'This member has moved out');
+    const pin = randomPin();
+    await transaction(async (t) => {
+      const r = await t.query(
+        'update members set pin_hash = $2, must_change_pin = true where id = $1 and phone is not null returning phone',
+        [m.id, await hashPin(pin)]);
+      if (!r.rowCount) fail(400, 'Add a phone number for this member first');
+      await t.query('delete from sessions where member_id = $1', [m.id]);
+      await t.query('delete from rate_limits where key = $1', [`login:${r.rows[0].phone}`]);
+      await log(me, `Reset PIN of ${m.name}`, t);
+    });
+    return c.json({ pin });
+  })
+
+  .put('/members/:id/role', mainAdminOnly, async (c) => {
+    const id = idParam(c);
+    const { role } = await body(c, z.object({ role: z.enum(['member', 'admin', 'main_admin']) }));
+    await transaction(async (t) => {
+      // Locking all main admins stops two of them removing each other at the same moment.
+      const mains = await t.query(`select id from members where role = 'main_admin' order by id for update`);
+      const m = (await t.query('select name, status, pin_hash from members where id = $1 for update', [id])).rows[0];
+      if (!m) fail(404, 'Member not found');
+      if (role !== 'member' && (m.status !== 'active' || !m.pin_hash)) {
+        fail(400, `${m.name} must register in the app before becoming an admin`);
+      }
+      if (role !== 'main_admin' && mains.rows.length === 1 && mains.rows[0].id === id) {
+        fail(400, 'There must always be at least one main admin');
+      }
+      await t.query('update members set role = $2 where id = $1', [id, role]);
+      await log(c.get('me'), `Changed ${m.name} to ${role.replace('_', ' ')}`, t);
+    });
+    return c.json(await show(id));
+  })
+
+  .get('/registrations', async (c) => c.json(await rows(
+    `select r.id, r.name, r.phone, r.photo is not null as has_photo, r.requested_tag, r.created_at,
+            m.name as matches, m.status as matches_status
+     from registrations r left join members m on m.phone = r.phone order by r.created_at`)))
+
+  .post('/registrations/:id/approve', async (c) => {
+    const { approveTag } = await body(c, z.object({ approveTag: z.boolean().default(false) }));
+    const me = c.get('me');
+    const memberId = await transaction(async (t) => {
+      const r = (await t.query('delete from registrations where id = $1 returning *', [idParam(c)])).rows[0];
+      if (!r) fail(409, 'This request was already handled');
+      // An entry the admins typed in earlier is taken over, keeping its attendance history.
+      const saved = await t.query(
+        `insert into members (name, phone, photo, photo_type, photo_version, pin_hash, tag, requested_tag)
+         values ($1, $2, $3, $4, case when $3::bytea is null then 0 else 1 end, $5,
+                 case when $7 then $6 end, case when $7 then null else $6 end)
+         on conflict (phone) do update set
+           name = excluded.name,
+           photo = coalesce(excluded.photo, members.photo),
+           photo_type = coalesce(excluded.photo_type, members.photo_type),
+           photo_version = members.photo_version + excluded.photo_version,
+           pin_hash = excluded.pin_hash,
+           must_change_pin = false,
+           tag = coalesce(excluded.tag, members.tag),
+           requested_tag = nullif(excluded.requested_tag, members.tag),
+           status = 'active'
+         where members.pin_hash is null or members.status = 'left'
+         returning id`,
+        [r.name, r.phone, r.photo, r.photo_type, r.pin_hash, r.requested_tag, approveTag]);
+      if (!saved.rowCount) fail(409, 'This number already belongs to a registered member');
+      await log(me, `Approved registration of ${r.name}`, t);
+      return saved.rows[0].id as string;
+    });
+    return c.json(await show(memberId));
+  })
+
+  .post('/registrations/:id/reject', async (c) => {
+    const r = await one('delete from registrations where id = $1 returning name', [idParam(c)]);
+    if (!r) fail(409, 'This request was already handled');
+    await log(c.get('me'), `Rejected registration of ${r.name}`);
+    return c.json({ ok: true });
+  });
