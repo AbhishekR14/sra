@@ -1,0 +1,355 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'api.dart';
+import 'models.dart';
+import 'store.dart';
+import 'theme.dart';
+
+final dayFormat = DateFormat('EEE, d MMM y');
+final timeFormat = DateFormat('h:mm a');
+String formatWhen(DateTime t) => '${dayFormat.format(t)}, ${timeFormat.format(t)}';
+
+String formatPhone(String? p) => p == null || p.length != 10 ? (p ?? 'No phone number') : '${p.substring(0, 5)} ${p.substring(5)}';
+
+void showMessage(BuildContext context, String text) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text)));
+
+Future<bool> confirm(BuildContext context, String title, String text, String action) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Opens WhatsApp with a ready message; the sender then picks the group or person.
+Future<void> shareOnWhatsApp(String text) =>
+    launchUrl(Uri.https('wa.me', '/', {'text': text}), mode: LaunchMode.externalApplication);
+
+Future<T?> push<T>(BuildContext context, Widget screen) =>
+    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => screen));
+
+/// Keeps content readable on wide browser windows.
+class PageWidth extends StatelessWidget {
+  const PageWidth({super.key, required this.child, this.width = 720});
+  final Widget child;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: width), child: child),
+      );
+}
+
+/// A button that shows progress while it works and an error message if it fails.
+class ActionButton extends StatefulWidget {
+  const ActionButton({super.key, required this.label, required this.onPressed, this.icon, this.outlined = false, this.color});
+  final String label;
+  final IconData? icon;
+  final bool outlined;
+  final Color? color;
+  final Future<void> Function()? onPressed;
+
+  @override
+  State<ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<ActionButton> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onPressed!();
+    } on ApiError catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = _busy || widget.onPressed == null ? null : _run;
+    final icon = _busy
+        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : widget.icon == null
+            ? null
+            : Icon(widget.icon);
+    final label = Text(widget.label, textAlign: TextAlign.center);
+    return widget.outlined
+        ? OutlinedButton.icon(
+            onPressed: onPressed, icon: icon, label: label, style: OutlinedButton.styleFrom(foregroundColor: widget.color))
+        : FilledButton.icon(
+            onPressed: onPressed, icon: icon, label: label, style: FilledButton.styleFrom(backgroundColor: widget.color));
+  }
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar({super.key, required this.name, this.path, this.version = 0, this.bytes, this.radius = 22});
+  Avatar.member(Member m, {super.key, this.radius = 22})
+      : name = m.name,
+        path = '/members/${m.id}/photo',
+        version = m.photoVersion,
+        bytes = null;
+
+  final String name;
+  final String? path;
+
+  /// 0 means there is no photo.
+  final int version;
+  final Uint8List? bytes;
+  final double radius;
+
+  static final _loaded = <String, Future<Uint8List?>>{};
+
+  @override
+  Widget build(BuildContext context) {
+    if (bytes != null) return CircleAvatar(radius: radius, backgroundImage: MemoryImage(bytes!));
+    final initials = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2).map((w) => w.characters.first.toUpperCase()).join();
+    final fallback = CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFE3E8F6),
+      foregroundColor: navy,
+      child: Text(initials, style: TextStyle(fontSize: radius * 0.7, fontWeight: FontWeight.w600)),
+    );
+    if (version == 0 || path == null) return fallback;
+    final key = '$path?$version';
+    final photo = _loaded[key] ??= context.read<Store>().api.bytes(path!).then<Uint8List?>((b) => b).catchError((_) {
+      _loaded.remove(key);
+      return null;
+    });
+    return FutureBuilder(
+      future: photo,
+      builder: (context, s) =>
+          s.data == null ? fallback : CircleAvatar(radius: radius, backgroundImage: MemoryImage(s.data!)),
+    );
+  }
+}
+
+class TagChip extends StatelessWidget {
+  const TagChip(this.text, {super.key, this.color = navy, this.icon});
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
+          Flexible(child: Text(text, style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w600))),
+        ]),
+      );
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.text, this.action});
+  final IconData icon;
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 44, color: Colors.black38),
+          const SizedBox(height: 12),
+          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Colors.black54)),
+          if (action != null) ...[const SizedBox(height: 16), action!],
+        ]),
+      );
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: navy)),
+      );
+}
+
+class InfoBar extends StatelessWidget {
+  const InfoBar({super.key, required this.icon, required this.text, this.color = navy, this.action, this.onAction});
+  final IconData icon;
+  final String text;
+  final Color color;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Color.alphaBlend(color.withValues(alpha: 0.1), Colors.white),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: 12),
+            Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(text))),
+            if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
+          ]),
+        ),
+      );
+}
+
+/// Asks how many people came along, with an optional name for each.
+class PartyEditor extends StatefulWidget {
+  const PartyEditor({super.key, required this.initial, required this.onChanged, required this.label});
+  final Party initial;
+  final String label;
+  final ValueChanged<Party> onChanged;
+
+  @override
+  State<PartyEditor> createState() => _PartyEditorState();
+}
+
+class _PartyEditorState extends State<PartyEditor> {
+  late int _count = widget.initial.guests;
+  late final List<TextEditingController> _names = [
+    for (var i = 0; i < _count; i++)
+      TextEditingController(text: i < widget.initial.names.length ? widget.initial.names[i] : ''),
+  ];
+
+  void _set(int count) {
+    setState(() {
+      _count = count;
+      while (_names.length < count) {
+        _names.add(TextEditingController());
+      }
+    });
+    _report();
+  }
+
+  void _report() => widget.onChanged(Party(
+        _count,
+        [for (final c in _names.take(_count)) if (c.text.trim().isNotEmpty) c.text.trim()],
+      ));
+
+  @override
+  void dispose() {
+    for (final c in _names) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(widget.label, style: const TextStyle(fontSize: 16))),
+          IconButton.filledTonal(
+              tooltip: 'One less', onPressed: _count == 0 ? null : () => _set(_count - 1), icon: const Icon(Icons.remove)),
+          SizedBox(
+            width: 44,
+            child: Text('$_count',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          ),
+          IconButton.filledTonal(
+              tooltip: 'One more', onPressed: _count == 50 ? null : () => _set(_count + 1), icon: const Icon(Icons.add)),
+        ]),
+        for (var i = 0; i < _count; i++)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: TextField(
+              controller: _names[i],
+              maxLength: 80,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: 'Name of person ${i + 1} (optional)', counterText: '', isDense: true),
+              onChanged: (_) => _report(),
+            ),
+          ),
+      ]);
+}
+
+class PinField extends StatelessWidget {
+  const PinField({super.key, required this.controller, this.label = '6-digit PIN', this.onSubmitted});
+  final TextEditingController controller;
+  final String label;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        obscureText: true,
+        maxLength: 6,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(labelText: label, counterText: '', prefixIcon: const Icon(Icons.lock_outline)),
+        onSubmitted: (_) => onSubmitted?.call(),
+      );
+}
+
+const tagSuggestions = ['President', 'Vice President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Committee Member'];
+
+/// Lets someone pick a usual title or type their own. Returns null if closed, '' for none.
+Future<String?> askTag(BuildContext context, {required String title, String? current}) {
+  final text = TextEditingController(text: current);
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 360,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final t in tagSuggestions) ActionChip(label: Text(t), onPressed: () => text.text = t),
+          ]),
+          const SizedBox(height: 12),
+          TextField(controller: text, maxLength: 40, decoration: const InputDecoration(labelText: 'Tag', hintText: 'Leave empty for none')),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, text.text.trim()), child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+/// Takes or picks a photo, shrunk so it uploads quickly.
+Future<Uint8List?> pickPhoto(BuildContext context) async {
+  final source = await showModalBottomSheet<ImageSource>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Take a photo'),
+            onTap: () => Navigator.pop(context, ImageSource.camera)),
+        ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.pop(context, ImageSource.gallery)),
+      ]),
+    ),
+  );
+  if (source == null) return null;
+  try {
+    final file = await ImagePicker().pickImage(source: source, maxWidth: 480, maxHeight: 480, imageQuality: 75);
+    return await file?.readAsBytes();
+  } on PlatformException {
+    if (context.mounted) showMessage(context, 'Could not open photos. Please allow access in your phone settings.');
+    return null;
+  }
+}
+
+String photoData(Uint8List bytes) => base64Encode(bytes);

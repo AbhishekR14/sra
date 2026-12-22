@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run migrate && bash scripts/build-web.sh",
+  "outputDirectory": "app/build/web",
+  "regions": ["sin1"],
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "headers": [
+    {
+      "source": "/(index.html|flutter_bootstrap.js|main.dart.js|version.json)?",
+      "headers": [{ "key": "cache-control", "value": "no-cache" }]
+    }
+  ],
+  "crons": [{ "path": "/api/cron/reminders", "schedule": "0 3 * * *" }]
+}
