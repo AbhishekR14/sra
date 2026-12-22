@@ -11,9 +11,10 @@ This string is a password. Do not put it in GitHub or WhatsApp.
 
 ## 2. Website and server (Vercel)
 
-1. Sign up at [vercel.com](https://vercel.com) with the GitHub account that owns this repository.
-2. Choose **Add New > Project** and import this repository.
-3. Under **Environment Variables**, add:
+1. Sign up at [vercel.com](https://vercel.com) with any email, such as the association's.
+2. Choose **Add New > Project**, connect GitHub, and log in there as the account that **owns** this repository. The free plan does not import a repository where you are only a collaborator.
+3. Import this repository.
+4. Under **Environment Variables**, add:
 
    | Name | Value |
    |---|---|
@@ -22,8 +23,8 @@ This string is a password. Do not put it in GitHub or WhatsApp.
    | `SETUP_CODE` | A code you make up. It makes you the first main admin. |
    | `CRON_SECRET` | Another long random text |
 
-4. Click **Deploy**. It takes a few minutes and creates the database tables by itself.
-5. Open the website address Vercel shows, such as `https://sra-xyz.vercel.app`.
+5. Click **Deploy**. It takes a few minutes and creates the database tables by itself.
+6. Open the website address Vercel shows, such as `https://sra-xyz.vercel.app`.
 
 ## 3. First main admin
 
