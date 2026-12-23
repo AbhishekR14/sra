@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { db, one, transaction } from '../db.js';
 import { env } from '../env.js';
-import { type App, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly } from '../http.js';
+import { type App, type Me, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly } from '../http.js';
 import * as rules from '../rules.js';
 import { browserKey, isPushService, push } from '../push.js';
 import { familyOf } from './family.js';
@@ -17,6 +17,9 @@ const loadMe = (me: { id: string; pending: boolean }) => one(
               joined_on, false as pending, ${familyOf('member_id', 'members.id')} as family
        from members where id = $1`,
   [me.id]);
+
+/** The values for member_id and registration_id: one of them is always empty. */
+const owner = (me: Me) => me.pending ? [null, me.id] : [me.id, null];
 
 async function startSession(id: string, pending: boolean) {
   const token = newToken();
@@ -132,8 +135,8 @@ export const account = new Hono<App>()
     const { device } = await body(c, z.object({ device: z.string().nullish() }));
     await db().query('delete from sessions where token_hash = $1', [c.get('tokenHash')]);
     if (device) {
-      await db().query('delete from devices where token = $1 and member_id = $2', [device, c.get('me').id]);
-      await db().query('delete from browsers where endpoint = $1 and member_id = $2', [device, c.get('me').id]);
+      await db().query('delete from devices where token = $1 and coalesce(member_id, registration_id) = $2', [device, c.get('me').id]);
+      await db().query('delete from browsers where endpoint = $1 and coalesce(member_id, registration_id) = $2', [device, c.get('me').id]);
     }
     return c.json({ ok: true });
   })
@@ -185,25 +188,26 @@ export const account = new Hono<App>()
       p256dh: z.string().regex(/^[\w-]{87}=?$/), auth: z.string().regex(/^[\w-]{22}(==)?$/),
     }));
     await db().query(
-      `insert into browsers (endpoint, p256dh, auth, member_id) values ($1, $2, $3, $4)
+      `insert into browsers (endpoint, p256dh, auth, member_id, registration_id) values ($1, $2, $3, $4, $5)
        on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
-         member_id = excluded.member_id, updated_at = now()`,
-      [input.endpoint, input.p256dh, input.auth, c.get('me').id]);
+         member_id = excluded.member_id, registration_id = excluded.registration_id, updated_at = now()`,
+      [input.endpoint, input.p256dh, input.auth, ...owner(c.get('me'))]);
     return c.json({ ok: true });
   })
 
   .post('/browsers/remove', signedIn, async (c) => {
     const { endpoint } = await body(c, z.object({ endpoint: z.string() }));
-    await db().query('delete from browsers where endpoint = $1 and member_id = $2', [endpoint, c.get('me').id]);
+    await db().query('delete from browsers where endpoint = $1 and coalesce(member_id, registration_id) = $2', [endpoint, c.get('me').id]);
     return c.json({ ok: true });
   })
 
   .post('/devices', signedIn, async (c) => {
     const { token } = await body(c, z.object({ token: z.string().min(10).max(4096) }));
     await db().query(
-      `insert into devices (token, member_id) values ($1, $2)
-       on conflict (token) do update set member_id = excluded.member_id, updated_at = now()`,
-      [token, c.get('me').id]);
+      `insert into devices (token, member_id, registration_id) values ($1, $2, $3)
+       on conflict (token) do update set
+         member_id = excluded.member_id, registration_id = excluded.registration_id, updated_at = now()`,
+      [token, ...owner(c.get('me'))]);
     return c.json({ ok: true });
   })
 

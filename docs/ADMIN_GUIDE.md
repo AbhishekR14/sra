@@ -24,7 +24,8 @@ Open the event and tap **Said they are coming** to see who answered, and the fam
 
 ## Notifications
 
-- **Website:** each person presses **Turn on** once, in the message on the first page or in **Profile > Settings**. Chrome, Edge and Firefox work directly. On an iPhone, the website must first be added to the home screen from Safari.
+- Everyone is asked to allow notifications when they register. Until they do, a reminder stays on top of the Events page. The **X** hides it only until they open the app or website again.
+- **Website:** Chrome, Edge and Firefox work directly. On an iPhone, the website must first be added to the home screen from Safari.
 - **Android app:** needs the Firebase step in the setup guide.
 - All admins are told when someone new registers.
 

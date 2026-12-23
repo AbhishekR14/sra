@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +9,7 @@ import '../config.dart';
 import '../l10n.dart';
 import '../models.dart';
 import '../push.dart';
+import '../push_banner.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -166,24 +169,24 @@ class _Settings extends StatelessWidget {
           value: store.dark,
           onChanged: store.setDark,
         ),
-        if (kIsWeb && !store.me!.pending)
+        if (kIsWeb)
           ValueListenableBuilder(
-            valueListenable: Push.browser,
+            valueListenable: Push.state,
             builder: (context, state, _) => SwitchListTile(
               secondary: const Icon(Icons.notifications_outlined),
               title: Text(tr('Notifications in this browser')),
               subtitle: switch (state) {
-                BrowserPush.unavailable => Text(tr('This browser does not support notifications.')),
-                BrowserPush.needsInstall => Text(tr(iphoneHint)),
-                BrowserPush.blocked => Text(tr('Blocked. Allow notifications for this website in your browser settings.')),
-                BrowserPush.off || BrowserPush.on => null,
+                PushState.unavailable => Text(tr('This browser does not support notifications.')),
+                PushState.needsInstall => Text(tr(iphoneHint)),
+                PushState.blocked => Text(tr('Blocked. Allow notifications for this website in your browser settings.')),
+                PushState.off || PushState.on => null,
               },
-              value: state == BrowserPush.on,
-              onChanged: state != BrowserPush.on && state != BrowserPush.off
+              value: state == PushState.on,
+              onChanged: state != PushState.on && state != PushState.off
                   ? null
                   : (on) async {
                       try {
-                        await (on ? Push.turnOnBrowser(store) : Push.turnOffBrowser(store));
+                        await (on ? Push.turnOn(store) : Push.turnOffBrowser(store));
                       } on ApiError catch (e) {
                         if (context.mounted) showMessage(context, e.message);
                       }
@@ -196,8 +199,21 @@ class _Settings extends StatelessWidget {
 }
 
 /// Shown right after registering.
-class CompleteProfileScreen extends StatelessWidget {
+class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({super.key});
+
+  @override
+  State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
+}
+
+class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(askForPush(context));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

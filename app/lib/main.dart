@@ -87,6 +87,7 @@ class _Root extends StatefulWidget {
 class _RootState extends State<_Root> with WidgetsBindingObserver {
   late final Store _store = context.read<Store>();
   String? _signedInAs;
+  bool _wasHidden = false;
 
   /// Set when the website was opened by scanning an event's QR code with the camera.
   ({String eventId, String code})? _checkin = kIsWeb ? parseCheckin(Uri.base.fragment) : null;
@@ -129,8 +130,8 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       Navigator.of(context).popUntil((r) => r.isFirst);
       return;
     }
-    if (_store.me!.pending) return; // Runs again, as a member, once approved.
     unawaited(Push.register(_store));
+    if (_store.me!.pending) return; // Runs again, as a member, once approved.
     if (_eventLink case final id?) {
       _eventLink = null;
       unawaited(_openEvent(id));
@@ -146,7 +147,12 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_store.refresh());
+    if (state == AppLifecycleState.hidden) _wasHidden = true;
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_store.refresh());
+    unawaited(Push.check());
+    if (_wasHidden) _store.closePushBanner(false);
+    _wasHidden = false;
   }
 
   @override

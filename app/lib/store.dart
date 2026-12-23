@@ -37,6 +37,9 @@ class Store extends ChangeNotifier {
   /// True right after registering, to ask for a photo and family members.
   bool completeProfile = false;
 
+  /// The reminder to allow notifications was closed. Not saved, so it returns when the app is opened again.
+  bool pushBannerClosed = false;
+
   /// Something the admin should know about, such as a change the server refused.
   String? warning;
 
@@ -76,14 +79,6 @@ class Store extends ChangeNotifier {
   void setLanguage(Language choice) {
     language = choice;
     unawaited(prefs.setString('language', choice.name));
-    notifyListeners();
-  }
-
-  /// Whether to suggest turning on notifications on the website.
-  bool get suggestPush => !(prefs.getBool('pushSuggested') ?? false);
-
-  void pushSuggested() {
-    unawaited(prefs.setBool('pushSuggested', true));
     notifyListeners();
   }
 
@@ -247,6 +242,11 @@ class Store extends ChangeNotifier {
   void markNoticesSeen() {
     if (unreadNotices == 0) return;
     unawaited(prefs.setString('noticesSeen', notices.first.createdAt.toIso8601String()));
+    notifyListeners();
+  }
+
+  void closePushBanner(bool closed) {
+    pushBannerClosed = closed;
     notifyListeners();
   }
 

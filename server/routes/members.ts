@@ -221,7 +221,9 @@ export const members = new Hono<App>()
       const id = saved.rows[0].id as string;
       // Whoever is logged in and waiting simply carries on as a member.
       await t.query('delete from sessions where member_id = $1', [id]);
-      await t.query('update sessions set member_id = $1, registration_id = null where registration_id = $2', [id, r.id]);
+      for (const table of ['sessions', 'devices', 'browsers']) {
+        await t.query(`update ${table} set member_id = $1, registration_id = null where registration_id = $2`, [id, r.id]);
+      }
       await t.query(
         `update family_members f set member_id = $1, registration_id = null where registration_id = $2 and not exists (
            select 1 from family_members x where x.member_id = $1 and not x.removed and lower(x.name) = lower(f.name))`,

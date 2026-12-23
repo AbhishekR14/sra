@@ -20,13 +20,13 @@ Future<web.ServiceWorkerRegistration?> _registration() async {
 
 Future<web.PushSubscription?> _subscription() async => await (await _registration())?.pushManager.getSubscription().toDart;
 
-Future<BrowserPush> state() async {
+Future<PushState> state() async {
   if (!_supported) {
     // iPhones allow notifications only for a website that was added to the home screen.
-    return RegExp('iPhone|iPad').hasMatch(web.window.navigator.userAgent) ? BrowserPush.needsInstall : BrowserPush.unavailable;
+    return RegExp('iPhone|iPad').hasMatch(web.window.navigator.userAgent) ? PushState.needsInstall : PushState.unavailable;
   }
-  if (web.Notification.permission == 'denied') return BrowserPush.blocked;
-  return web.Notification.permission == 'granted' && await _subscription() != null ? BrowserPush.on : BrowserPush.off;
+  if (web.Notification.permission == 'denied') return PushState.blocked;
+  return web.Notification.permission == 'granted' && await _subscription() != null ? PushState.on : PushState.off;
 }
 
 Map<String, dynamic> _details(web.PushSubscription s) => (s.toJSON().dartify() as Map).cast<String, dynamic>();

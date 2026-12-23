@@ -10,6 +10,7 @@ import '../api.dart';
 import '../config.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../push_banner.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -33,38 +34,43 @@ class EventsTab extends StatelessWidget {
           ? FloatingActionButton.extended(
               onPressed: () => push(context, const EventEditor()), icon: const Icon(Icons.add), label: Text(tr('New event')))
           : null,
-      body: RefreshIndicator(
-        onRefresh: store.refresh,
-        child: PageWidth(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            children: [
-              if (!(store.me?.pending ?? false)) ...[
-                FilledButton.icon(
-                  onPressed: () => push(context, const ScanScreen()),
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: Text(tr('Scan QR to mark my attendance')),
-                ),
-                const SizedBox(height: 10),
-                Center(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(64, 44), shape: const StadiumBorder()),
-                    onPressed: () => push(context, const FeedbackScreen()),
-                    icon: const Icon(Icons.rate_review_outlined),
-                    label: Text(tr('Feedback or complaint')),
-                  ),
-                ),
-              ],
-              if (store.events.isEmpty)
-                EmptyState(icon: Icons.event_outlined, text: tr('No events yet. New events will appear here.')),
-              if (upcoming.isNotEmpty) SectionTitle(tr('Now and upcoming')),
-              for (final e in upcoming) _EventCard(e),
-              if (past.isNotEmpty) SectionTitle(tr('Past events')),
-              for (final e in past) _EventCard(e),
-            ],
+      body: Column(children: [
+        const PushBanner(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: store.refresh,
+            child: PageWidth(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                children: [
+                  if (!(store.me?.pending ?? false)) ...[
+                    FilledButton.icon(
+                      onPressed: () => push(context, const ScanScreen()),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: Text(tr('Scan QR to mark my attendance')),
+                    ),
+                    const SizedBox(height: 10),
+                    Center(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 44), shape: const StadiumBorder()),
+                        onPressed: () => push(context, const FeedbackScreen()),
+                        icon: const Icon(Icons.rate_review_outlined),
+                        label: Text(tr('Feedback or complaint')),
+                      ),
+                    ),
+                  ],
+                  if (store.events.isEmpty)
+                    EmptyState(icon: Icons.event_outlined, text: tr('No events yet. New events will appear here.')),
+                  if (upcoming.isNotEmpty) SectionTitle(tr('Now and upcoming')),
+                  for (final e in upcoming) _EventCard(e),
+                  if (past.isNotEmpty) SectionTitle(tr('Past events')),
+                  for (final e in past) _EventCard(e),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
+      ]),
     );
   }
 }

@@ -26,8 +26,8 @@ export function idParam(c: Context, key = 'id'): string {
   return v;
 }
 
-// All that someone waiting for approval may change: their own profile and session.
-const OPEN_TO_PENDING = /^\/api\/(me|me\/pin|logout|family|family\/[^/]+)$/;
+// All that someone waiting for approval may change: their own profile, session and notifications.
+const OPEN_TO_PENDING = /^\/api\/(me|me\/pin|logout|family|family\/[^/]+|devices|browsers|browsers\/remove)$/;
 
 export const signedIn: MiddlewareHandler<App> = async (c, next) => {
   const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1];

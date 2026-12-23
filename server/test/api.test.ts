@@ -133,7 +133,7 @@ test('waiting people can look and fill in their profile, but nothing else', asyn
 
   const calls: [string, string, unknown?][] = [
     ['PUT', `/events/${e.id}/rsvp`, { coming: true, guests: 0 }], ['POST', `/events/${e.id}/checkin`, here(e)],
-    ['POST', `/events/${e.id}/feedback`, { kind: 'feedback', message: 'Hello' }], ['POST', '/devices', { token: 'x'.repeat(20) }],
+    ['POST', `/events/${e.id}/feedback`, { kind: 'feedback', message: 'Hello' }],
     ['GET', '/members'], ['GET', '/registrations'], ['POST', '/notices', { title: 'Xx', body: 'Xx' }], ['GET', `/events/${e.id}/attendance`],
     ['GET', `/members/${main.me.id}/photo`], ['POST', '/events', {}], ['GET', '/report?from=2026-01&to=2026-12'],
     ['POST', `/registrations/${me.id}/approve`, {}], ['POST', '/family', { memberId: main.me.id, name: 'Xx' }],
@@ -510,4 +510,33 @@ test('two main admins proposing at the same moment make exactly one decision', a
   await Promise.all([main, b].map((x) => ok('PUT', `/members/${d.me.id}/role`, x.token, { role: 'main_admin' })));
   const m = (await ok('GET', '/members', main.token)).find((x: any) => x.id === d.me.id);
   assert.deepEqual([m.role, m.main_admin_requested_by], ['main_admin', null]);
+});
+
+test('notifications allowed while registering start once approved', async (t) => {
+  const { token, me } = await ok('POST', '/register', undefined, { name: 'Asha', phone: '9000000050', pin: '482913' });
+  const other = await ok('POST', '/register', undefined, { name: 'Stranger', phone: '9000000051', pin: '482913' });
+  const mine = browser('https://fcm.googleapis.com/fcm/send/waiting');
+  const his = browser('https://fcm.googleapis.com/fcm/send/rejected');
+  await ok('POST', '/browsers', token, mine.subscription);
+  await ok('POST', '/browsers', other.token, his.subscription);
+  await ok('POST', '/devices', token, { token: 'phone-of-waiting' });
+
+  const sent: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => { sent.push(url); return new Response(null, { status: 201 }); });
+  const notice = () => ok('POST', '/notices', main.token, { title: 'Meeting', body: 'Today' });
+  await notice();
+  assert.deepEqual(sent, []);
+
+  await ok('POST', `/registrations/${me.id}/approve`, main.token, {});
+  await ok('POST', `/registrations/${other.me.id}/reject`, main.token);
+  await notice();
+  assert.deepEqual(sent, [mine.subscription.endpoint]);
+  const { rows } = await db().query('select member_id, registration_id from devices');
+  assert.deepEqual(rows, [{ member_id: (await ok('GET', '/me', token)).id, registration_id: null }]);
+
+  // Logging out while still waiting forgets the browser too.
+  const third = await ok('POST', '/register', undefined, { name: 'Third', phone: '9000000052', pin: '482913' });
+  await ok('POST', '/browsers', third.token, his.subscription);
+  await ok('POST', '/logout', third.token, { device: his.subscription.endpoint });
+  assert.equal((await db().query('select 1 from browsers')).rowCount, 1);
 });

@@ -65,6 +65,18 @@ const texts = <String, (String hindi, String kannada)>{
     'सभी',
     'ಎಲ್ಲಾ',
   ),
+  'Allow': (
+    'अनुमति दें',
+    'ಅನುಮತಿಸಿ',
+  ),
+  'Allow notifications': (
+    'नोटिफ़िकेशन की अनुमति दें',
+    'ನೋಟಿಫಿಕೇಶನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ',
+  ),
+  'Allow notifications to get updates about events and notices.': (
+    'कार्यक्रमों और सूचनाओं की जानकारी पाने के लिए नोटिफ़िकेशन की अनुमति दें।',
+    'ಕಾರ್ಯಕ್ರಮ ಮತ್ತು ಸೂಚನೆಗಳ ಮಾಹಿತಿ ಪಡೆಯಲು ನೋಟಿಫಿಕೇಶನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  ),
   'Allowed distance from this place': (
     'इस जगह से अधिकतम दूरी',
     'ಈ ಸ್ಥಳದಿಂದ ಗರಿಷ್ಠ ದೂರ',
@@ -389,9 +401,9 @@ const texts = <String, (String hindi, String kannada)>{
     'गणेश हब्बा',
     'ಗಣೇಶ ಹಬ್ಬ',
   ),
-  'Get a notification for events and notices, even when this website is closed.': (
-    'कार्यक्रमों और सूचनाओं के नोटिफ़िकेशन पाएँ, वेबसाइट बंद होने पर भी।',
-    'ಈ ವೆಬ್‌ಸೈಟ್ ಮುಚ್ಚಿದ್ದರೂ ಕಾರ್ಯಕ್ರಮ ಮತ್ತು ಸೂಚನೆಗಳ ನೋಟಿಫಿಕೇಶನ್ ಪಡೆಯಿರಿ.',
+  'Get updates about events and notices, even when the app is closed.': (
+    'ऐप बंद होने पर भी कार्यक्रमों और सूचनाओं की जानकारी पाएँ।',
+    'ಆ್ಯಪ್ ಮುಚ್ಚಿದ್ದರೂ ಕಾರ್ಯಕ್ರಮ ಮತ್ತು ಸೂಚನೆಗಳ ಮಾಹಿತಿ ಪಡೆಯಿರಿ.',
   ),
   'Give {0} a new PIN?': (
     '{0} को नया PIN दें?',
@@ -709,9 +721,21 @@ const texts = <String, (String hindi, String kannada)>{
     'नहीं आ रहे ({0})',
     'ಬರುವುದಿಲ್ಲ ({0})',
   ),
+  'Not now': (
+    'अभी नहीं',
+    'ಈಗ ಬೇಡ',
+  ),
   'Notices': (
     'सूचनाएँ',
     'ಸೂಚನೆಗಳು',
+  ),
+  'Notifications are blocked. Allow them for this website in your browser settings.': (
+    'नोटिफ़िकेशन बंद हैं। अपने ब्राउज़र की सेटिंग में इस वेबसाइट के लिए अनुमति दें।',
+    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಈ ವೆಬ್‌ಸೈಟ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  ),
+  'Notifications are blocked. Allow them in your phone settings.': (
+    'नोटिफ़िकेशन बंद हैं। अपने फ़ोन की सेटिंग में अनुमति दें।',
+    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅನುಮತಿ ನೀಡಿ.',
   ),
   'Notifications are on': (
     'नोटिफ़िकेशन चालू हैं',
@@ -780,6 +804,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Open in Google Maps': (
     'Google Maps में खोलें',
     'Google Maps ನಲ್ಲಿ ತೆರೆಯಿರಿ',
+  ),
+  'Open settings': (
+    'सेटिंग खोलें',
+    'ಸೆಟ್ಟಿಂಗ್ ತೆರೆಯಿರಿ',
   ),
   'Others': (
     'अन्य',
@@ -1200,10 +1228,6 @@ const texts = <String, (String hindi, String kannada)>{
   'Try again': (
     'फिर कोशिश करें',
     'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ',
-  ),
-  'Turn on': (
-    'चालू करें',
-    'ಆನ್ ಮಾಡಿ',
   ),
   'Turn on location on your phone and try again': (
     'फ़ोन में लोकेशन चालू करें और फिर कोशिश करें',

@@ -6,10 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../api.dart';
 import '../l10n.dart';
 import '../models.dart';
-import '../push.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -87,29 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
           text: tr('A new version ({0}) of the app is ready.', [store.latestVersion!]),
           action: tr('Update'),
           onAction: () => launchUrl(Uri.parse(store.apkUrl!), mode: LaunchMode.externalApplication),
-        ),
-      if (kIsWeb && !me.pending && store.suggestPush)
-        ValueListenableBuilder(
-          valueListenable: Push.browser,
-          builder: (context, state, _) => switch (state) {
-            BrowserPush.off => InfoBar(
-                icon: Icons.notifications_active_outlined,
-                text: tr('Get a notification for events and notices, even when this website is closed.'),
-                action: tr('Turn on'),
-                onAction: () async {
-                  try {
-                    await Push.turnOnBrowser(store);
-                    if (context.mounted && Push.browser.value == BrowserPush.on) showMessage(context, tr('Notifications are on'));
-                  } on ApiError catch (e) {
-                    if (context.mounted) showMessage(context, e.message);
-                  }
-                },
-                onClose: store.pushSuggested,
-              ),
-            BrowserPush.needsInstall =>
-              InfoBar(icon: Icons.notifications_active_outlined, text: tr(iphoneHint), onClose: store.pushSuggested),
-            _ => const SizedBox(),
-          },
         ),
       if (store.warning != null)
         InfoBar(icon: Icons.warning_amber, color: context.danger, text: store.warning!, action: tr('OK'), onAction: store.clearWarning),
