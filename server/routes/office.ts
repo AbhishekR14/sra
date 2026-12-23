@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { one, rows } from '../db.js';
 import { env } from '../env.js';
-import { type App, adminOnly, body, fail, log, signedIn } from '../http.js';
+import { type App, adminOnly, body, fail, idParam, log, signedIn } from '../http.js';
 import { familyOf } from './family.js';
 import { listFeedback, saveFeedback } from './feedback.js';
 import { push } from '../push.js';
@@ -11,6 +11,10 @@ import { safeEqual } from '../security.js';
 interface Came { event_id: string; member_id: string; guests: number; guest_names: string[]; family_ids: string[] }
 
 const NOTICE = 'id, title, body, event_id, created_at';
+const noticeInput = z.object({
+  title: z.string().trim().min(2, 'Enter a title').max(100),
+  body: z.string().trim().min(2, 'Enter a message').max(1000),
+});
 
 /** Sends one reminder the day before and one on the day of each event. Safe to run repeatedly. */
 export async function sendReminders(): Promise<number> {
@@ -42,17 +46,23 @@ export const office = new Hono<App>()
     c.json(await rows(`select ${NOTICE} from notices order by created_at desc limit 100`)))
 
   .post('/notices', signedIn, adminOnly, async (c) => {
-    const input = await body(c, z.object({
-      title: z.string().trim().min(2, 'Enter a title').max(100),
-      body: z.string().trim().min(2, 'Enter a message').max(1000),
-      eventId: z.uuid().nullable().default(null),
-    }));
+    const input = await body(c, noticeInput.extend({ eventId: z.uuid().nullable().default(null) }));
     const notice = await one(
       `insert into notices (title, body, event_id, created_by) values ($1, $2, $3, $4) returning ${NOTICE}`,
       [input.title, input.body, input.eventId, c.get('me').id]);
     await log(c.get('me'), `Sent notification "${input.title}"`);
     const sent = await push('everyone', { title: input.title, text: input.body, eventId: input.eventId });
     return c.json({ notice, ...sent, pushReady: !!env.firebaseServiceAccount });
+  })
+
+  // Corrects a notice in the list. Phones are not notified a second time.
+  .put('/notices/:id', signedIn, adminOnly, async (c) => {
+    const input = await body(c, noticeInput);
+    const notice = await one(`update notices set title = $2, body = $3 where id = $1 returning ${NOTICE}`,
+      [idParam(c), input.title, input.body]);
+    if (!notice) fail(404, 'Notice not found');
+    await log(c.get('me'), `Edited notification "${input.title}"`);
+    return c.json(notice);
   })
 
   .post('/feedback', signedIn, async (c) => {

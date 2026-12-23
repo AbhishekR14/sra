@@ -198,7 +198,8 @@ class QrScreen extends StatelessWidget {
                   Card(child: Padding(padding: const EdgeInsets.all(20), child: QrImageView(data: checkinLink(e), backgroundColor: Colors.white))),
                   const SizedBox(height: 16),
                   Text(
-                      tr('Members scan this in the app, or with the phone camera to use the website. It works from 2 hours before the event until 1 hour after, within {0} metres of the venue.', [e.radius]),
+                      tr('Members scan this in the app, or with the phone camera to use the website. It works from {0} to {1}, within {2} metres of the venue.',
+                          [formatWhen(e.opensAt), formatEnd(e.opensAt, e.closesAt), e.radius]),
                       textAlign: TextAlign.center),
                   const SizedBox(height: 20),
                   ActionButton(

@@ -125,6 +125,8 @@ class Event {
         radius = j['radius_m'],
         remind = j['remind'],
         cancelled = j['cancelled'],
+        opensAt = _time(j['starts_at']).subtract(Duration(minutes: j['checkin_before_min'] ?? 60)),
+        closesAt = _time(j['ends_at']).add(Duration(minutes: j['checkin_after_min'] ?? 60)),
         checkinCode = j['checkin_code'],
         attended = j['my_attendance'] == null ? null : Party.fromJson(j['my_attendance']),
         rsvp = j['my_rsvp'] == null ? null : Party.fromJson(j['my_rsvp']),
@@ -136,6 +138,9 @@ class Event {
 
   final String id, name, description, venue;
   final DateTime startsAt, endsAt;
+
+  /// Between these times members can mark their own attendance.
+  final DateTime opensAt, closesAt;
   final double? lat, lng;
   final int radius, presentMembers, presentGuests, comingMembers, comingGuests;
   final bool remind, cancelled;
@@ -148,9 +153,7 @@ class Event {
   bool get isOver => endsAt.isBefore(DateTime.now());
   bool get checkinOpen {
     final now = DateTime.now();
-    return !cancelled &&
-        now.isAfter(startsAt.subtract(const Duration(hours: 2))) &&
-        now.isBefore(endsAt.add(const Duration(hours: 1)));
+    return !cancelled && now.isAfter(opensAt) && now.isBefore(closesAt);
   }
 }
 

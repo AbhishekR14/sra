@@ -16,9 +16,6 @@ export function distanceMetres(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-const HOUR = 3600_000;
-export const CHECKIN_OPENS_BEFORE = 2 * HOUR;
-export const CHECKIN_CLOSES_AFTER = 1 * HOUR;
 /** Nobody can check in from further away than this, whatever the event's own limit. */
 export const MAX_DISTANCE = 200;
 

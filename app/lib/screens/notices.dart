@@ -48,7 +48,15 @@ class _NoticesTabState extends State<NoticesTab> {
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text(n.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: Text(n.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                          if (store.me?.isAdmin ?? false)
+                            IconButton(
+                                tooltip: tr('Edit'),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => push(context, NoticeEditor(notice: n)),
+                                icon: const Icon(Icons.edit_outlined, size: 20)),
+                        ]),
                         const SizedBox(height: 4),
                         Text(n.body, style: const TextStyle(fontSize: 16, height: 1.4)),
                         const SizedBox(height: 8),
@@ -66,18 +74,21 @@ class _NoticesTabState extends State<NoticesTab> {
 }
 
 class NoticeEditor extends StatefulWidget {
-  const NoticeEditor({super.key, this.event});
+  const NoticeEditor({super.key, this.event, this.notice});
   final Event? event;
+
+  /// Set to correct a notice that was sent before.
+  final Notice? notice;
 
   @override
   State<NoticeEditor> createState() => _NoticeEditorState();
 }
 
 class _NoticeEditorState extends State<NoticeEditor> {
-  late final _title = TextEditingController(text: widget.event?.name);
+  late final _title = TextEditingController(text: widget.notice?.title ?? widget.event?.name);
   late final _body = TextEditingController(
       text: widget.event == null
-          ? ''
+          ? widget.notice?.body
           : widget.event!.venue.isEmpty
               ? tr('Join us on {0}.', [formatWhen(widget.event!.startsAt)])
               : tr('Join us on {0} at {1}.', [formatWhen(widget.event!.startsAt), widget.event!.venue]));
@@ -90,6 +101,15 @@ class _NoticeEditorState extends State<NoticeEditor> {
     _title.dispose();
     _body.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveChanges() async {
+    final store = context.read<Store>();
+    await store.api.call('PUT', '/notices/${widget.notice!.id}', {'title': _title.text, 'body': _body.text});
+    await store.refresh();
+    if (!mounted) return;
+    showMessage(context, tr('The notice was changed'));
+    Navigator.pop(context);
   }
 
   Future<void> _send() async {
@@ -107,7 +127,7 @@ class _NoticeEditorState extends State<NoticeEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('Send notification'))),
+        appBar: AppBar(title: Text(widget.notice == null ? tr('Send notification') : tr('Edit notice'))),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: PageWidth(
@@ -127,7 +147,11 @@ class _NoticeEditorState extends State<NoticeEditor> {
                 Text(_body.text.trim(), style: const TextStyle(fontSize: 16, height: 1.4)),
               ],
               const SizedBox(height: 14),
-              if (_sent == null)
+              if (widget.notice != null) ...[
+                Text(tr('Everyone sees the change on the Notices page. It is not sent again to phones.'), style: TextStyle(color: context.muted)),
+                const SizedBox(height: 14),
+                ActionButton(label: tr('Save changes'), onPressed: _saveChanges),
+              ] else if (_sent == null)
                 ActionButton(label: tr('Send to all members'), icon: Icons.send, onPressed: _send)
               else ...[
                 Card(child: ListTile(leading: Icon(Icons.check_circle, color: context.good), title: Text(_sent!))),

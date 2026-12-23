@@ -1,10 +1,15 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db, one, rows } from '../db.js';
+import { env } from '../env.js';
 import { type App, type Me, adminOnly, body, fail, idParam, isAdmin, log, signedIn } from '../http.js';
 import * as rules from '../rules.js';
 import { listFeedback, saveFeedback } from './feedback.js';
 import { limit, newToken, safeEqual } from '../security.js';
+
+const MINUTE = 60_000;
+/** Up to a week before the start or after the end. The first app versions do not send it, which changes nothing. */
+const minutes = z.number().int().min(-10_080).max(10_080).optional();
 
 const eventInput = z.object({
   name: z.string().trim().min(2, 'Enter the event name').max(120),
@@ -17,17 +22,23 @@ const eventInput = z.object({
   radiusM: z.number().int().min(30).max(rules.MAX_DISTANCE, 'The distance can be at most 200 metres').default(50),
   remind: z.boolean().default(true),
   cancelled: z.boolean().default(false),
+  checkinBeforeMin: minutes,
+  checkinAfterMin: minutes,
 }).refine((e) => Date.parse(e.endsAt) > Date.parse(e.startsAt), 'The event must end after it starts')
+  .refine((e) => Date.parse(e.endsAt) + (e.checkinAfterMin ?? 60) * MINUTE > Date.parse(e.startsAt) - (e.checkinBeforeMin ?? 60) * MINUTE,
+    'Attendance must close after it opens')
   .refine((e) => (e.lat === null) === (e.lng === null), 'Location is incomplete');
 
 const columns = (e: z.output<typeof eventInput>) =>
-  [e.name, e.description, e.venue, e.startsAt, e.endsAt, e.lat, e.lng, e.radiusM, e.remind, e.cancelled];
+  [e.name, e.description, e.venue, e.startsAt, e.endsAt, e.lat, e.lng, e.radiusM, e.remind, e.cancelled,
+    e.checkinBeforeMin ?? null, e.checkinAfterMin ?? null];
 
 /** Events as the given person may see them: check-in codes and totals are for admins only. */
 function listEvents(me: Me, id?: string) {
   const admin = isAdmin(me);
   return rows(
     `select e.id, e.name, e.description, e.venue, e.starts_at, e.ends_at, e.lat, e.lng, e.radius_m, e.remind, e.cancelled,
+       e.checkin_before_min, e.checkin_after_min,
        case when a.member_id is null then null
          else json_build_object('guests', a.guests, 'guest_names', a.guest_names, 'family_ids', a.family_ids, 'marked_at', a.marked_at) end as my_attendance,
        case when r.member_id is null then null
@@ -73,8 +84,9 @@ export const events = new Hono<App>()
   .post('/events', adminOnly, async (c) => {
     const input = await body(c, eventInput);
     const e = await one<{ id: string }>(
-      `insert into events (name, description, venue, starts_at, ends_at, lat, lng, radius_m, remind, cancelled, checkin_code, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
+      `insert into events (name, description, venue, starts_at, ends_at, lat, lng, radius_m, remind, cancelled,
+         checkin_before_min, checkin_after_min, checkin_code, created_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, 60), coalesce($12, 60), $13, $14) returning id`,
       [...columns(input), newToken().slice(0, 16), c.get('me').id]);
     await log(c.get('me'), `Created event ${input.name}`);
     return c.json(await show(c.get('me'), e!.id));
@@ -85,7 +97,8 @@ export const events = new Hono<App>()
     const input = await body(c, eventInput);
     const done = await db().query(
       `update events set name = $1, description = $2, venue = $3, starts_at = $4, ends_at = $5, lat = $6, lng = $7,
-         radius_m = $8, remind = $9, cancelled = $10 where id = $11`,
+         radius_m = $8, remind = $9, cancelled = $10,
+         checkin_before_min = coalesce($11, checkin_before_min), checkin_after_min = coalesce($12, checkin_after_min) where id = $13`,
       [...columns(input), id]);
     if (!done.rowCount) fail(404, 'Event not found');
     await log(c.get('me'), `${input.cancelled ? 'Cancelled' : 'Edited'} event ${input.name}`);
@@ -128,13 +141,17 @@ export const events = new Hono<App>()
       accuracy: z.number().min(0), mocked: z.boolean().default(false),
     }).and(rules.guests));
     const e = await one(
-      'select name, checkin_code, starts_at, ends_at, lat, lng, radius_m, cancelled from events where id = $1', [id]);
+      `select checkin_code, lat, lng, radius_m, cancelled, starts_at - checkin_before_min * interval '1 minute' as opens_at,
+         ends_at + checkin_after_min * interval '1 minute' as closes_at from events where id = $1`, [id]);
     if (!e || !safeEqual(input.code, e.checkin_code)) fail(400, 'This QR code is not valid');
     if (e.cancelled) fail(400, 'This event was cancelled');
     if (e.lat === null) fail(400, 'QR check-in is not set up for this event. Please ask an admin to mark you present.');
-    const now = Date.now();
-    if (now < e.starts_at.getTime() - rules.CHECKIN_OPENS_BEFORE) fail(400, 'Check-in opens 2 hours before the event starts');
-    if (now > e.ends_at.getTime() + rules.CHECKIN_CLOSES_AFTER) fail(400, 'Check-in for this event has closed');
+    if (Date.now() < e.opens_at.getTime()) {
+      const when = e.opens_at.toLocaleString('en-GB',
+        { timeZone: env.timeZone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+      fail(400, `Attendance opens on ${when}`);
+    }
+    if (Date.now() > e.closes_at.getTime()) fail(400, 'Check-in for this event has closed');
     if (input.mocked) fail(403, 'Turn off the fake location app on your phone and try again');
     if (input.accuracy > 100) fail(400, 'Your phone could not find its exact location. Turn on precise location, step outside and try again.');
     // Phone GPS is often a few dozen metres off, so allow for that, within reason.

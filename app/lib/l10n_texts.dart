@@ -113,6 +113,18 @@ const texts = <String, (String hindi, String kannada)>{
     'उपस्थिति',
     'ಹಾಜರಾತಿ',
   ),
+  'Attendance closes': (
+    'उपस्थिति बंद',
+    'ಹಾಜರಾತಿ ಮುಕ್ತಾಯ',
+  ),
+  'Attendance must close after it opens': (
+    'उपस्थिति बंद होने का समय, शुरू होने के बाद का होना चाहिए',
+    'ಹಾಜರಾತಿ ಮುಗಿಯುವ ಸಮಯ, ಆರಂಭದ ನಂತರ ಇರಬೇಕು',
+  ),
+  'Attendance opens': (
+    'उपस्थिति शुरू',
+    'ಹಾಜರಾತಿ ಆರಂಭ',
+  ),
   'Bring back as a member': (
     'फिर से सदस्य बनाएँ',
     'ಮತ್ತೆ ಸದಸ್ಯರನ್ನಾಗಿ ಮಾಡಿ',
@@ -285,6 +297,10 @@ const texts = <String, (String hindi, String kannada)>{
     'सदस्य की जानकारी बदलें',
     'ಸದಸ್ಯರ ವಿವರ ತಿದ್ದಿ',
   ),
+  'Edit notice': (
+    'सूचना बदलें',
+    'ಸೂಚನೆ ಬದಲಿಸಿ',
+  ),
   'Ends': (
     'समाप्त',
     'ಮುಕ್ತಾಯ',
@@ -328,6 +344,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Events you attended ({0})': (
     'आप इन कार्यक्रमों में आए ({0})',
     'ನೀವು ಭಾಗವಹಿಸಿದ ಕಾರ್ಯಕ್ರಮಗಳು ({0})',
+  ),
+  'Everyone sees the change on the Notices page. It is not sent again to phones.': (
+    'बदलाव सभी को सूचना पेज पर दिखेगा। यह फ़ोन पर दोबारा नहीं भेजा जाता।',
+    'ಬದಲಾವಣೆ ಎಲ್ಲರಿಗೂ ಸೂಚನೆಗಳ ಪುಟದಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ. ಇದನ್ನು ಫೋನ್‌ಗಳಿಗೆ ಮತ್ತೆ ಕಳುಹಿಸುವುದಿಲ್ಲ.',
   ),
   'Everyone will see "{0}".': (
     'सभी को "{0}" दिखेगा।',
@@ -569,6 +589,10 @@ const texts = <String, (String hindi, String kannada)>{
     'सदस्य सिर्फ़ इस जगह के पास QR से उपस्थिति दर्ज कर सकते हैं। वहाँ खड़े होकर अपनी लोकेशन इस्तेमाल करें, या Google Maps से दोनों संख्याएँ कॉपी करें।',
     'ಸದಸ್ಯರು ಈ ಸ್ಥಳದ ಬಳಿ ಮಾತ್ರ QR ಮೂಲಕ ಹಾಜರಾತಿ ಹಾಕಬಹುದು. ಅಲ್ಲಿ ನಿಂತು ನಿಮ್ಮ ಲೊಕೇಶನ್ ಬಳಸಿ, ಅಥವಾ Google Maps ನಿಂದ ಎರಡೂ ಸಂಖ್ಯೆಗಳನ್ನು ನಕಲಿಸಿ.',
   ),
+  'Members can mark their attendance only between these times. It is 1 hour before and after the event unless you change it.': (
+    'सदस्य सिर्फ़ इन समयों के बीच अपनी उपस्थिति दर्ज कर सकते हैं। अगर आप न बदलें, तो यह कार्यक्रम से 1 घंटा पहले से 1 घंटा बाद तक है।',
+    'ಸದಸ್ಯರು ಈ ಸಮಯದ ನಡುವೆ ಮಾತ್ರ ಹಾಜರಾತಿ ಹಾಕಬಹುದು. ನೀವು ಬದಲಿಸದಿದ್ದರೆ, ಇದು ಕಾರ್ಯಕ್ರಮಕ್ಕೆ 1 ಗಂಟೆ ಮೊದಲಿನಿಂದ ಮುಗಿದ 1 ಗಂಟೆಯವರೆಗೆ ಇರುತ್ತದೆ.',
+  ),
   'Members only': (
     'सिर्फ़ सदस्य',
     'ಸದಸ್ಯರು ಮಾತ್ರ',
@@ -577,9 +601,9 @@ const texts = <String, (String hindi, String kannada)>{
     'सदस्य इसे कार्यक्रम की जगह पर स्कैन करते हैं',
     'ಸದಸ್ಯರು ಇದನ್ನು ಸ್ಥಳದಲ್ಲಿ ಸ್ಕ್ಯಾನ್ ಮಾಡುತ್ತಾರೆ',
   ),
-  'Members scan this in the app, or with the phone camera to use the website. It works from 2 hours before the event until 1 hour after, within {0} metres of the venue.': (
-    'सदस्य इसे ऐप में स्कैन करें, या वेबसाइट के लिए फ़ोन के कैमरे से। यह कार्यक्रम से 2 घंटे पहले से 1 घंटे बाद तक, जगह के {0} मीटर के अंदर काम करता है।',
-    'ಸದಸ್ಯರು ಇದನ್ನು ಆ್ಯಪ್‌ನಲ್ಲಿ, ಅಥವಾ ವೆಬ್‌ಸೈಟ್‌ಗಾಗಿ ಫೋನ್ ಕ್ಯಾಮೆರಾದಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಬೇಕು. ಇದು ಕಾರ್ಯಕ್ರಮಕ್ಕೆ 2 ಗಂಟೆ ಮೊದಲಿನಿಂದ ಮುಗಿದ 1 ಗಂಟೆಯವರೆಗೆ, ಸ್ಥಳದ {0} ಮೀಟರ್ ಒಳಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ.',
+  'Members scan this in the app, or with the phone camera to use the website. It works from {0} to {1}, within {2} metres of the venue.': (
+    'सदस्य इसे ऐप में स्कैन करें, या वेबसाइट के लिए फ़ोन के कैमरे से। यह {0} से {1} तक, जगह के {2} मीटर के अंदर काम करता है।',
+    'ಸದಸ್ಯರು ಇದನ್ನು ಆ್ಯಪ್‌ನಲ್ಲಿ, ಅಥವಾ ವೆಬ್‌ಸೈಟ್‌ಗಾಗಿ ಫೋನ್ ಕ್ಯಾಮೆರಾದಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಬೇಕು. ಇದು {0} ರಿಂದ {1} ರವರೆಗೆ, ಸ್ಥಳದ {2} ಮೀಟರ್ ಒಳಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ.',
   ),
   'Message': (
     'संदेश',
@@ -801,10 +825,6 @@ const texts = <String, (String hindi, String kannada)>{
     'इसे सिर्फ़ एडमिन देख सकते हैं',
     'ಇದನ್ನು ಅಡ್ಮಿನ್‌ಗಳು ಮಾತ್ರ ನೋಡಬಹುದು',
   ),
-  'Only association admins can read this.': (
-    'इसे सिर्फ़ एसोसिएशन के एडमिन पढ़ सकते हैं।',
-    'ಇದನ್ನು ಸಂಘದ ಅಡ್ಮಿನ್‌ಗಳು ಮಾತ್ರ ಓದಬಹುದು.',
-  ),
   'Only for the first main admin. Others leave this empty.': (
     'सिर्फ़ पहले मुख्य एडमिन के लिए। बाकी लोग इसे खाली छोड़ें।',
     'ಮೊದಲ ಮುಖ್ಯ ಅಡ್ಮಿನ್‌ಗೆ ಮಾತ್ರ. ಉಳಿದವರು ಇದನ್ನು ಖಾಲಿ ಬಿಡಿ.',
@@ -868,6 +888,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Profile': (
     'प्रोफ़ाइल',
     'ಪ್ರೊಫೈಲ್',
+  ),
+  'QR attendance time': (
+    'QR उपस्थिति का समय',
+    'QR ಹಾಜರಾತಿ ಸಮಯ',
   ),
   'QR check-in location': (
     'QR उपस्थिति की लोकेशन',
@@ -1005,9 +1029,9 @@ const texts = <String, (String hindi, String kannada)>{
     'कार्यक्रम का QR स्कैन करें',
     'ಕಾರ್ಯಕ್ರಮದ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
   ),
-  'Scan the QR code at the venue. It opens 2 hours before the event.': (
-    'कार्यक्रम की जगह पर QR कोड स्कैन करें। यह कार्यक्रम से 2 घंटे पहले शुरू होता है।',
-    'ಸ್ಥಳದಲ್ಲಿ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ. ಇದು ಕಾರ್ಯಕ್ರಮಕ್ಕೆ 2 ಗಂಟೆ ಮೊದಲು ಆರಂಭವಾಗುತ್ತದೆ.',
+  'Scan the QR code at the venue, from {0} to {1}.': (
+    'कार्यक्रम की जगह पर QR कोड स्कैन करें, {0} से {1} तक।',
+    'ಸ್ಥಳದಲ್ಲಿ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, {0} ರಿಂದ {1} ರವರೆಗೆ.',
   ),
   'Search members by name or number': (
     'नाम या नंबर से सदस्य खोजें',
@@ -1180,6 +1204,10 @@ const texts = <String, (String hindi, String kannada)>{
   'The file could not be saved': (
     'फ़ाइल सेव नहीं हुई',
     'ಫೈಲ್ ಉಳಿಸಲಾಗಲಿಲ್ಲ',
+  ),
+  'The notice was changed': (
+    'सूचना बदल दी गई',
+    'ಸೂಚನೆಯನ್ನು ಬದಲಿಸಲಾಗಿದೆ',
   ),
   'The two PINs are different': (
     'दोनों PIN अलग हैं',
@@ -1525,13 +1553,13 @@ const serverTexts = <String, (String hindi, String kannada)>{
     'एक सदस्य के साथ अधिकतम 50 लोग आ सकते हैं',
     'ಒಬ್ಬ ಸದಸ್ಯರೊಂದಿಗೆ ಗರಿಷ್ಠ 50 ಜನರು ಬರಬಹುದು',
   ),
+  'Attendance opens on {0}': (
+    'उपस्थिति {0} को शुरू होगी',
+    'ಹಾಜರಾತಿ {0} ರಂದು ಆರಂಭವಾಗುತ್ತದೆ',
+  ),
   'Check-in for this event has closed': (
     'इस कार्यक्रम की उपस्थिति बंद हो चुकी है',
     'ಈ ಕಾರ್ಯಕ್ರಮದ ಹಾಜರಾತಿ ಮುಗಿದಿದೆ',
-  ),
-  'Check-in opens 2 hours before the event starts': (
-    'उपस्थिति कार्यक्रम शुरू होने से 2 घंटे पहले खुलती है',
-    'ಹಾಜರಾತಿ ಕಾರ್ಯಕ್ರಮ ಆರಂಭಕ್ಕೆ 2 ಗಂಟೆ ಮೊದಲು ತೆರೆಯುತ್ತದೆ',
   ),
   'Choose a smaller JPG or PNG photo': (
     'छोटी JPG या PNG फ़ोटो चुनें',
@@ -1608,6 +1636,10 @@ const serverTexts = <String, (String hindi, String kannada)>{
   'Not found': (
     'नहीं मिला',
     'ಸಿಗಲಿಲ್ಲ',
+  ),
+  'Notice not found': (
+    'सूचना नहीं मिली',
+    'ಸೂಚನೆ ಸಿಗಲಿಲ್ಲ',
   ),
   'Only a main admin can change another admin': (
     'दूसरे एडमिन की जानकारी सिर्फ़ मुख्य एडमिन बदल सकते हैं',

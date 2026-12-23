@@ -13,14 +13,14 @@ If someone registers with a number you already added, approving them joins the t
 
 1. Create the event before the day. For the association hall the location is already set. For another place, set it while standing there, or paste the two numbers from Google Maps. Members must be within 50 metres unless you choose more, up to 200.
 2. Open **Show event QR** and show it on a phone, or print the poster.
-3. Members scan it, choose who came with them, and press **I am here**. It works from 2 hours before the event until 1 hour after it, near the venue only.
+3. Members scan it, choose who came with them, and press **I am here**. It works near the venue only, from 1 hour before the event until 1 hour after it. To change these times, edit the event and set **Attendance opens** and **Attendance closes**.
 4. For anyone without a phone, open **Mark attendance**, type the first letters of the name or number, and press **Mark**. Tap the name instead to add people who came along.
 
 Several admins can mark at once. Without internet, marks are saved on the phone and sent later. Keep the app open until the "No internet" message goes away.
 
 ## What members see
 
-Approved members can open **Members** to find the name, photo, tag, phone number and family members of everyone in the list, and call them. They cannot change anything there. People who moved out are shown only to admins, and people waiting for approval do not see the list.
+Approved members can open **Members** to find the name, photo, tag, phone number and family members of everyone in the list, and call them. They cannot change anything there, and they do not see who is an admin, only tags such as President. People who moved out are shown only to admins, and people waiting for approval do not see the list.
 
 ## Who is coming
 
@@ -32,6 +32,7 @@ Open the event and tap **Said they are coming** to see who answered, and the fam
 - **Website:** Chrome, Edge and Firefox work directly. On an iPhone, the website must first be added to the home screen from Safari.
 - **Android app:** needs the Firebase step in the setup guide.
 - All admins are told when someone new registers.
+- To correct a notice, tap the pencil on it under **Notices**. Everyone sees the change there, but phones are not notified again.
 
 ## Feedback and complaints
 

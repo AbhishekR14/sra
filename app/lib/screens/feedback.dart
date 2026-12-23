@@ -49,9 +49,6 @@ class _FeedbackFormState extends State<FeedbackForm> {
               maxLength: 2000,
               decoration: InputDecoration(hintText: widget.eventId == null ? tr('What should the association know?') : tr('What went well, or what should be better?'), counterText: ''),
             ),
-            const SizedBox(height: 8),
-            Text(tr('Only association admins can read this.'),
-                style: TextStyle(color: context.muted)),
             const SizedBox(height: 14),
             ActionButton(
               label: tr('Send to admins'),

@@ -268,7 +268,7 @@ test('QR check-in needs the right code, place and time', async () => {
   assert.deepEqual([done.data.my_attendance.guests, done.data.my_attendance.guest_names], [2, ['Meena']]);
   assert.equal((await tryIt(e, { guests: 1, guestNames: ['A', 'B'] })).status, 400);
   const at = (h: number) => ({ startsAt: new Date(Date.now() + h * HOUR).toISOString(), endsAt: new Date(Date.now() + (h + 1) * HOUR).toISOString() });
-  assert.match((await tryIt(await event(at(3)))).data.error, /opens 2 hours before/);
+  assert.match((await tryIt(await event(at(3)))).data.error, /^Attendance opens on \d+ \w+, \d+:\d\d [ap]m$/);
   assert.match((await tryIt(await event(at(-3)))).data.error, /closed/);
   assert.match((await tryIt(await event({ lat: null, lng: null }))).data.error, /not set up/);
   assert.match((await tryIt(await event({ cancelled: true }))).data.error, /cancelled/);
@@ -566,8 +566,57 @@ test('members see how to reach each other, and nothing more', async () => {
   assert.equal((await call('GET', `/members/${b.me.id}/photo`, a.token)).status, 200);
   assert.equal((await call('GET', `/members/${gone.me.id}/photo`, a.token)).status, 404);
 
+  // Members are not told who the admins are, but admins are.
+  assert.deepEqual([...new Set(seen.map((m: any) => m.role))], ['member']);
   const all = await ok('GET', '/members', main.token);
   assert.equal(all.length, 5);
+  assert.equal(all.find((m: any) => m.name === 'President').role, 'main_admin');
   assert.equal(all.find((m: any) => m.name === 'Bala').family[0].name, 'Meena');
   assert.equal((await call('GET', '/members')).status, 401);
+});
+
+test('each event has its own attendance times, 1 hour around it unless changed', async () => {
+  const m = await join('Member', '9000000070');
+  const at = (from: number, to: number, over = {}) => event(
+    { startsAt: new Date(Date.now() + from * HOUR).toISOString(), endsAt: new Date(Date.now() + to * HOUR).toISOString(), ...over });
+  const status = async (e: any) => (await call('POST', `/events/${e.id}/checkin`, m.token, here(e))).status;
+
+  const usual = await at(0.9, 3);
+  assert.deepEqual([usual.checkin_before_min, usual.checkin_after_min], [60, 60]);
+  assert.equal(await status(usual), 200);
+  assert.equal(await status(await at(1.1, 3)), 400);
+  assert.equal(await status(await at(-3, -0.9)), 200);
+  assert.equal(await status(await at(-3, -1.1)), 400);
+
+  const early = await at(5, 6, { checkinBeforeMin: 360, checkinAfterMin: 0 });
+  assert.equal(await status(early), 200);
+  assert.equal(await status(await at(-1, 3, { checkinAfterMin: -210 })), 400); // closed half an hour after the start
+  assert.equal(await status(await at(-1, 3, { checkinAfterMin: -90 })), 200);
+  assert.equal(await status(await at(-0.1, 3, { checkinBeforeMin: -30 })), 400); // opens half an hour after the start
+
+  // Members are told the times too, and an old app that does not know them changes nothing.
+  const seen = (await ok('GET', '/events', m.token)).find((x: any) => x.id === early.id);
+  assert.deepEqual([seen.checkin_before_min, seen.checkin_after_min], [360, 0]);
+  const same = { name: 'Renamed', startsAt: early.starts_at, endsAt: early.ends_at };
+  assert.deepEqual(await ok('PUT', `/events/${early.id}`, main.token, same).then((e) => [e.name, e.checkin_before_min, e.checkin_after_min]), ['Renamed', 360, 0]);
+  const wrong = await call('PUT', `/events/${early.id}`, main.token, { ...same, checkinBeforeMin: -30, checkinAfterMin: -45 });
+  assert.equal(wrong.data.error, 'Attendance must close after it opens');
+});
+
+test('admins can correct a notice', async (t) => {
+  const a = await admin('Secretary', '9000000071');
+  const m = await join('Member', '9000000072');
+  await ok('POST', '/browsers', m.token, browser('https://fcm.googleapis.com/fcm/send/notice').subscription);
+  let sent = 0;
+  t.mock.method(globalThis, 'fetch', async () => { sent++; return new Response(null, { status: 201 }); });
+  const { notice } = await ok('POST', '/notices', main.token, { title: 'Meting', body: 'At 10' });
+  assert.equal(sent, 1);
+  const changed = await ok('PUT', `/notices/${notice.id}`, a.token, { title: ' Meeting ', body: 'At 11' });
+  assert.deepEqual(changed, { ...notice, title: 'Meeting', body: 'At 11' });
+  assert.deepEqual(await ok('GET', '/notices', m.token), [changed]);
+  assert.equal(sent, 1); // not notified again
+  assert.equal((await call('PUT', `/notices/${notice.id}`, m.token, { title: 'Hacked', body: 'Hacked' })).status, 403);
+  assert.equal((await call('PUT', `/notices/${notice.id}`, a.token, { title: '', body: 'At 11' })).status, 400);
+  assert.equal((await call('PUT', `/notices/${main.me.id}`, a.token, { title: 'None', body: 'None' })).status, 404);
+  assert.equal((await ok('GET', '/activity', main.token))[0].action, 'Edited notification "Meeting"');
 });

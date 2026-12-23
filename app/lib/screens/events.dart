@@ -161,7 +161,7 @@ class EventScreen extends StatelessWidget {
           Text(e.name, style: TextStyle(fontSize: 25, height: 1.2, fontWeight: FontWeight.w700, color: context.accent)),
           const SizedBox(height: 12),
           if (e.cancelled) Align(alignment: Alignment.centerLeft, child: TagChip(tr('Cancelled'), color: context.danger)),
-          _info(context, Icons.schedule, tr('{0} to {1}', [formatWhen(e.startsAt), _end(e)])),
+          _info(context, Icons.schedule, tr('{0} to {1}', [formatWhen(e.startsAt), formatEnd(e.startsAt, e.endsAt)])),
           if (e.venue.isNotEmpty) _info(context, Icons.place_outlined, e.venue),
           if (e.lat != null)
             Align(
@@ -203,9 +203,6 @@ class EventScreen extends StatelessWidget {
     );
   }
 
-  String _end(Event e) =>
-      DateUtils.isSameDay(e.startsAt, e.endsAt) ? timeFormat.format(e.endsAt) : formatWhen(e.endsAt);
-
   Widget _info(BuildContext context, IconData icon, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -241,9 +238,9 @@ class _MyAttendance extends StatelessWidget {
     return Card(
       child: ListTile(
         leading: const Icon(Icons.info_outline),
-        title: Text(event.cancelled || event.isOver
+        title: Text(event.cancelled || event.closesAt.isBefore(DateTime.now())
             ? tr('You were not marked present')
-            : tr('Scan the QR code at the venue. It opens 2 hours before the event.')),
+            : tr('Scan the QR code at the venue, from {0} to {1}.', [formatWhen(event.opensAt), formatEnd(event.opensAt, event.closesAt)])),
       ),
     );
   }
@@ -392,6 +389,13 @@ class _EventEditorState extends State<EventEditor> {
   late DateTime _end = _old?.endsAt ?? _start.add(const Duration(hours: 3));
   late int _radius = _old?.radius ?? 50;
 
+  /// How long before the start and after the end attendance is open, so it moves along with the event.
+  late Duration _before = _old == null ? _hour : _old.startsAt.difference(_old.opensAt);
+  late Duration _after = _old == null ? _hour : _old.closesAt.difference(_old.endsAt);
+  static const _hour = Duration(hours: 1);
+  DateTime get _opens => _start.subtract(_before);
+  DateTime get _closes => _end.add(_after);
+
   /// One of the usual places, or null for anywhere else.
   late Place? _place = _old == null ? places.first : _placeAt(_old.lat, _old.lng);
   late bool _remind = _old?.remind ?? true;
@@ -409,23 +413,13 @@ class _EventEditorState extends State<EventEditor> {
     super.dispose();
   }
 
-  Future<void> _pick({required bool start}) async {
-    final current = start ? _start : _end;
+  Future<void> _pick(DateTime current, void Function(DateTime chosen) apply) async {
     final date = await showDatePicker(
-        context: context, initialDate: current, firstDate: DateTime(2015), lastDate: DateTime(DateTime.now().year + 5));
+        context: context, initialDate: current, firstDate: DateTime(2015), lastDate: DateTime(DateTime.now().year + 6));
     if (date == null || !mounted) return;
     final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(current));
     if (time == null || !mounted) return;
-    final chosen = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    setState(() {
-      if (start) {
-        // Keep the same length when the start moves.
-        _end = chosen.add(_end.difference(_start));
-        _start = chosen;
-      } else {
-        _end = chosen;
-      }
-    });
+    setState(() => apply(DateTime(date.year, date.month, date.day, time.hour, time.minute)));
   }
 
   Future<void> _useMyLocation() async {
@@ -448,6 +442,7 @@ class _EventEditorState extends State<EventEditor> {
   Future<void> _save({bool? cancelled}) async {
     final usual = _place;
     final place = usual == null ? _parseLocation() : (usual.lat, usual.lng);
+    if (!_closes.isAfter(_opens)) throw ApiError(tr('Attendance must close after it opens'));
     final store = context.read<Store>();
     final body = {
       'name': _name.text,
@@ -458,6 +453,8 @@ class _EventEditorState extends State<EventEditor> {
       'lat': place?.$1,
       'lng': place?.$2,
       'radiusM': _radius,
+      'checkinBeforeMin': _before.inMinutes,
+      'checkinAfterMin': _after.inMinutes,
       'remind': _remind,
       'cancelled': cancelled ?? _old?.cancelled ?? false,
     };
@@ -483,13 +480,13 @@ class _EventEditorState extends State<EventEditor> {
 
   @override
   Widget build(BuildContext context) {
-    Widget when(String label, DateTime value, {required bool start}) => Card(
+    Widget when(String label, DateTime value, void Function(DateTime chosen) apply) => Card(
           child: ListTile(
             leading: const Icon(Icons.schedule),
             title: Text(label),
             subtitle: Text(formatWhen(value), style: const TextStyle(fontSize: 16)),
             trailing: const Icon(Icons.edit_calendar_outlined),
-            onTap: () => _pick(start: start),
+            onTap: () => _pick(value, apply),
           ),
         );
     const gap = SizedBox(height: 14);
@@ -505,9 +502,13 @@ class _EventEditorState extends State<EventEditor> {
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: tr('Event name'), hintText: tr('Ganesha Habba'), counterText: '')),
             gap,
-            when(tr('Starts'), _start, start: true),
+            when(tr('Starts'), _start, (t) {
+              // Keep the same length when the start moves.
+              _end = t.add(_end.difference(_start));
+              _start = t;
+            }),
             gap,
-            when(tr('Ends'), _end, start: false),
+            when(tr('Ends'), _end, (t) => _end = t),
             gap,
             DropdownButtonFormField<Place?>(
               initialValue: _place,
@@ -555,6 +556,12 @@ class _EventEditorState extends State<EventEditor> {
               ],
               onChanged: (v) => _radius = v ?? _radius,
             ),
+            SectionTitle(tr('QR attendance time')),
+            Text(tr('Members can mark their attendance only between these times. It is 1 hour before and after the event unless you change it.')),
+            gap,
+            when(tr('Attendance opens'), _opens, (t) => _before = _start.difference(t)),
+            gap,
+            when(tr('Attendance closes'), _closes, (t) => _after = t.difference(_end)),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

@@ -35,10 +35,11 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN
 const optionalPhone = z.union([z.literal('').transform(() => null), z.null(), rules.phone]);
 
 export const members = new Hono<App>()
-  // Members see how to reach each other, and each other's family. Everything else about a person is for admins only.
+  // Members see how to reach each other, and each other's family. Everything else about a person is for admins only,
+  // also who the admins are. Everyone is sent as a member, because the 0.0.4 app needs a role.
   .get('/members', signedIn, approvedOnly, async (c) => c.json(await rows(isAdmin(c.get('me'))
     ? `select ${FIELDS} from members order by lower(name), id`
-    : `select id, name, phone, photo_version, tag, role, ${familyOf('member_id', 'members.id', true)} as family from members where status = 'active' order by lower(name), id`)))
+    : `select id, name, phone, photo_version, tag, 'member' as role, ${familyOf('member_id', 'members.id', true)} as family from members where status = 'active' order by lower(name), id`)))
 
   .use('/members', signedIn, adminOnly)
   .use('/members/*', signedIn, adminOnly)

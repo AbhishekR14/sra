@@ -18,6 +18,9 @@ DateFormat get dayFormat => DateFormat('EEE, d MMM y', language.code);
 final timeFormat = DateFormat('h:mm a');
 String formatWhen(DateTime t) => '${dayFormat.format(t)}, ${timeFormat.format(t)}';
 
+/// The end of a period: without the day when that is the same as the start's.
+String formatEnd(DateTime start, DateTime end) => DateUtils.isSameDay(start, end) ? timeFormat.format(end) : formatWhen(end);
+
 String formatPhone(String? p) => p == null || p.length != 10 ? (p ?? tr('No phone number')) : '${p.substring(0, 5)} ${p.substring(5)}';
 
 void showMessage(BuildContext context, String text) => ScaffoldMessenger.of(context)
