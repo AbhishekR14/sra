@@ -27,7 +27,7 @@ export function idParam(c: Context, key = 'id'): string {
 }
 
 // All that someone waiting for approval may change: their own profile, session and notifications.
-const OPEN_TO_PENDING = /^\/api\/(me|me\/pin|logout|family|family\/[^/]+|devices|browsers|browsers\/remove)$/;
+const OPEN_TO_PENDING = /^\/api\/(me|me\/pin|logout|family|family\/[^/]+|devices|devices\/remove|browsers|browsers\/remove)$/;
 
 export const signedIn: MiddlewareHandler<App> = async (c, next) => {
   const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -52,6 +52,12 @@ export const signedIn: MiddlewareHandler<App> = async (c, next) => {
 };
 
 export const isAdmin = (me: Me) => me.role !== 'member';
+
+/** For what members share with each other, which is not shown to someone still waiting. */
+export const approvedOnly: MiddlewareHandler<App> = async (c, next) => {
+  if (c.get('me').pending) fail(403, 'You can do this after an admin approves you');
+  await next();
+};
 
 export const adminOnly: MiddlewareHandler<App> = async (c, next) => {
   if (!isAdmin(c.get('me'))) fail(403, 'Only admins can do this');

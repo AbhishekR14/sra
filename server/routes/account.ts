@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { db, one, transaction } from '../db.js';
 import { env } from '../env.js';
-import { type App, type Me, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly } from '../http.js';
+import { type App, type Me, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly, approvedOnly } from '../http.js';
 import * as rules from '../rules.js';
 import { browserKey, isPushService, push } from '../push.js';
 import { familyOf } from './family.js';
@@ -211,15 +211,22 @@ export const account = new Hono<App>()
     return c.json({ ok: true });
   })
 
+  .post('/devices/remove', signedIn, async (c) => {
+    const { token } = await body(c, z.object({ token: z.string() }));
+    await db().query('delete from devices where token = $1 and coalesce(member_id, registration_id) = $2', [token, c.get('me').id]);
+    return c.json({ ok: true });
+  })
+
   .get('/me/photo', signedIn, async (c) => {
     const { id, pending } = c.get('me');
     return sendPhoto(c, await one(`select photo, photo_type from ${pending ? 'registrations' : 'members'} where id = $1`, [id]));
   })
 
-  .get('/members/:id/photo', signedIn, async (c) => {
+  .get('/members/:id/photo', signedIn, approvedOnly, async (c) => {
     const id = idParam(c);
-    if (id !== c.get('me').id && !isAdmin(c.get('me'))) fail(403, 'Not allowed');
-    return sendPhoto(c, await one('select photo, photo_type from members where id = $1', [id]));
+    const all = isAdmin(c.get('me')) || id === c.get('me').id;
+    return sendPhoto(c, await one(
+      `select photo, photo_type from members where id = $1${all ? '' : ` and status = 'active'`}`, [id]));
   })
 
   .get('/registrations/:id/photo', signedIn, adminOnly, async (c) =>

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db, one, rows, transaction } from '../db.js';
-import { type App, type Me, adminOnly, body, fail, idParam, log, mainAdminOnly, signedIn } from '../http.js';
+import { type App, type Me, adminOnly, approvedOnly, body, fail, idParam, isAdmin, log, mainAdminOnly, signedIn } from '../http.js';
 import { push } from '../push.js';
 import * as rules from '../rules.js';
 import { familyOf } from './family.js';
@@ -35,12 +35,15 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN
 const optionalPhone = z.union([z.literal('').transform(() => null), z.null(), rules.phone]);
 
 export const members = new Hono<App>()
+  // Members see how to reach each other. Everything else about a person is for admins only.
+  .get('/members', signedIn, approvedOnly, async (c) => c.json(await rows(isAdmin(c.get('me'))
+    ? `select ${FIELDS} from members order by lower(name), id`
+    : `select id, name, phone, photo_version, tag, role from members where status = 'active' order by lower(name), id`)))
+
   .use('/members', signedIn, adminOnly)
   .use('/members/*', signedIn, adminOnly)
   .use('/registrations', signedIn, adminOnly)
   .use('/registrations/*', signedIn, adminOnly)
-
-  .get('/members', async (c) => c.json(await rows(`select ${FIELDS} from members order by lower(name), id`)))
 
   .post('/members', async (c) => {
     const input = await body(c, z.object({

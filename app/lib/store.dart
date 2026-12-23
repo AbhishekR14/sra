@@ -198,8 +198,8 @@ class Store extends ChangeNotifier {
       await Future.wait([
         _load('events', '/events', (j) => events = _list(j, Event.fromJson)),
         _load('notices', '/notices', (j) => notices = _list(j, Notice.fromJson)),
+        if (!me!.pending) _load('members', '/members', (j) => members = _list(j, Member.fromJson)),
         if (me!.isAdmin) ...[
-          _load('members', '/members', (j) => members = _list(j, Member.fromJson)),
           _load('registrations', '/registrations', (j) => registrations = _list(j, Registration.fromJson)),
         ],
       ]);

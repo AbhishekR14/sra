@@ -18,6 +18,10 @@ If someone registers with a number you already added, approving them joins the t
 
 Several admins can mark at once. Without internet, marks are saved on the phone and sent later. Keep the app open until the "No internet" message goes away.
 
+## What members see
+
+Approved members can open **Members** to find the name, photo, tag and phone number of everyone in the list, and call them. They cannot change anything there. Family details and people who moved out are shown only to admins, and people waiting for approval do not see the list.
+
 ## Who is coming
 
 Open the event and tap **Said they are coming** to see who answered, and the family and guests each member will bring.

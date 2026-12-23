@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sra/api.dart';
 import 'package:sra/push.dart';
 import 'package:sra/push_banner.dart';
+import 'package:sra/screens/profile.dart';
 import 'package:sra/store.dart';
 
 const _notification = 17, _denied = 0, _granted = 1, _permanentlyDenied = 4;
@@ -34,7 +35,7 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester, {Widget child = const PushBanner()}) async {
-    await Push.check();
+    await Push.check(store);
     await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: MaterialApp(home: Scaffold(body: child))));
   }
 
@@ -75,7 +76,7 @@ void main() {
 
     // Allowed there, and back in the app.
     status = _granted;
-    await Push.check();
+    await Push.check(store);
     await tester.pump();
     expect(find.byIcon(Icons.close), findsNothing);
   });
@@ -92,5 +93,35 @@ void main() {
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
     expect(find.text('Not now'), findsNothing);
+  });
+
+  testWidgets('the switch in the settings', (tester) async {
+    bool on() => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Notifications on this phone')).value;
+    Future<void> tap() async {
+      await tester.tap(find.text('Notifications on this phone'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester, child: const SettingsCard());
+    expect(on(), isFalse);
+    await tap();
+    expect(on(), isTrue);
+
+    // Android still allows it, but this phone was turned off. That is remembered.
+    await tap();
+    expect(on(), isFalse);
+    store = Store(await SharedPreferences.getInstance(), Api());
+    await open(tester, child: const SettingsCard());
+    expect(on(), isFalse);
+    await tap();
+    expect(on(), isTrue);
+
+    // Blocked in Android's settings, which is the only place to change it.
+    status = _permanentlyDenied;
+    await Push.check(store);
+    await tester.pumpAndSettle();
+    expect(on(), isFalse);
+    await tap();
+    expect(calls.last, 'openAppSettings');
   });
 }

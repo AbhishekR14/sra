@@ -48,7 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
         (me.isMainAdmin ? store.members.where((m) => m.proposedBy != null && m.proposedBy != me.id).length : 0);
     final tabs = [
       (label: tr('Events'), icon: Icons.event_outlined, badge: 0, screen: const EventsTab()),
-      if (me.isAdmin) (label: tr('Members'), icon: Icons.groups_outlined, badge: toApprove, screen: const MembersTab()),
+      if (!me.pending) (label: tr('Members'), icon: Icons.groups_outlined, badge: toApprove, screen: const MembersTab()),
       (label: tr('Notices'), icon: Icons.notifications_outlined, badge: store.unreadNotices, screen: const NoticesTab()),
       if (me.isAdmin) (label: tr('Reports'), icon: Icons.bar_chart, badge: 0, screen: const ReportsTab()),
       (label: tr('Profile'), icon: Icons.person_outline, badge: 0, screen: const ProfileTab()),

@@ -31,9 +31,9 @@ class Push {
   static Future<void> start(Store store, {required void Function(String? eventId) onOpen, required void Function() onReceive}) async {
     if (kIsWeb) {
       web_push.listen(onPermission: () => recheck(store), onReceive: onReceive, onOpen: onOpen);
-      return check();
+      return check(store);
     }
-    await check();
+    await check(store);
     if (firebaseAppId.isEmpty) return;
     try {
       await Firebase.initializeApp(
@@ -62,13 +62,12 @@ class Push {
         final subscription = await web_push.current();
         if (subscription != null) return await _save(store, subscription);
         // Allowed in the browser's own settings, so nobody has to press anything here.
-        if (web_push.allowed && !store.pushTurnedOff) await _whileBusy(() => _subscribe(store));
+        if (web_push.allowed && !store.pushTurnedOff) await _whileBusy(store, () => _subscribe(store));
         return;
       }
       if (!_ready || store.me == null) return;
-      // The replacement is still off by default on Android.
-      // ignore: deprecated_member_use
-      final t = await FirebaseMessaging.instance.getToken();
+      if (store.pushTurnedOff) return;
+      final t = await _phoneToken();
       if (t == null || store.me == null) return;
       await store.api.post('/devices', {'token': t});
       token = t;
@@ -77,10 +76,14 @@ class Push {
     }
   }
 
+  // The replacement is still off by default on Android.
+  // ignore: deprecated_member_use
+  static Future<String?> _phoneToken() => FirebaseMessaging.instance.getToken();
+
   /// Looks again, because people can change this in the settings of their phone or browser.
-  static Future<void> check() async {
+  static Future<void> check(Store store) async {
     try {
-      state.value = await (kIsWeb ? web_push.state() : _phone());
+      state.value = await (kIsWeb ? web_push.state() : _phone(store));
     } catch (e) {
       debugPrint('Notifications are unavailable: $e');
     }
@@ -88,25 +91,25 @@ class Push {
 
   /// Looks again after someone was away or changed the permission, and links a browser that is now allowed.
   static Future<void> recheck(Store store) async {
-    await check();
+    await check(store);
     if (kIsWeb && state.value == PushState.off) await register(store);
   }
 
-  static Future<void> _whileBusy(Future<void> Function() work) async {
+  static Future<void> _whileBusy(Store store, Future<void> Function() work) async {
     busy.value = true;
     try {
       await work();
     } finally {
       busy.value = false;
-      await check();
+      await check(store);
     }
   }
 
-  static Future<PushState> _phone() async {
+  static Future<PushState> _phone(Store store) async {
     final status = await Permission.notification.status;
     if (status.isGranted) {
       _refused = false;
-      return PushState.on;
+      return store.pushTurnedOff ? PushState.off : PushState.on;
     }
     return _refused || status.isPermanentlyDenied ? PushState.blocked : PushState.off;
   }
@@ -120,13 +123,15 @@ class Push {
 
   /// Asks for permission and turns notifications on. Call it directly from a tap.
   static Future<void> turnOn(Store store) async {
-    if (!kIsWeb) {
-      final status = await Permission.notification.request();
-      _refused = !status.isGranted && !await Permission.notification.shouldShowRequestRationale;
-      return check();
-    }
     store.pushTurnedOff = false;
-    await _whileBusy(() async {
+    if (!kIsWeb) {
+      return _whileBusy(store, () async {
+        final status = await Permission.notification.request();
+        _refused = !status.isGranted && !await Permission.notification.shouldShowRequestRationale;
+        if (status.isGranted) await register(store);
+      });
+    }
+    await _whileBusy(store, () async {
       if (!await web_push.askPermission()) {
         throw ApiError(tr('Not allowed yet. Tap the icon beside the website address, and allow notifications there.'));
       }
@@ -149,13 +154,25 @@ class Push {
     }
   }
 
-  static Future<void> turnOffBrowser(Store store) async {
-    store.pushTurnedOff = true;
-    await _whileBusy(() async {
-      final endpoint = (await web_push.current())?['endpoint'];
-      await web_push.unsubscribe();
-      token = null;
-      if (endpoint != null) await store.api.post('/browsers/remove', {'endpoint': endpoint});
-    });
-  }
+  /// Stops notifications on this phone or browser only. The permission itself stays, as apps cannot take it back.
+  static Future<void> turnOff(Store store) => _whileBusy(store, () async {
+        if (kIsWeb) {
+          store.pushTurnedOff = true;
+          final endpoint = (await web_push.current())?['endpoint'];
+          await web_push.unsubscribe();
+          token = null;
+          if (endpoint != null) await store.api.post('/browsers/remove', {'endpoint': endpoint});
+          return;
+        }
+        // Without internet this fails and the switch stays on, as notifications would still come.
+        final String? t;
+        try {
+          t = token ?? (_ready ? await _phoneToken() : null);
+        } catch (_) {
+          throw ApiError(tr('No internet connection. Please try again.'));
+        }
+        if (t != null) await store.api.post('/devices/remove', {'token': t});
+        token = null;
+        store.pushTurnedOff = true;
+      });
 }

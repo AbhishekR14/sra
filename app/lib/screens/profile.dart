@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../api.dart';
@@ -119,7 +120,7 @@ class ProfileTab extends StatelessWidget {
           ]),
         ),
         SectionTitle(tr('Settings')),
-        const _Settings(),
+        const SettingsCard(),
         SectionTitle(tr('Family members ({0})', [me.currentFamily.length])),
         FamilyCard(family: me.currentFamily),
         if (!me.pending) SectionTitle(tr('Events you attended ({0})', [attended.length])),
@@ -147,12 +148,12 @@ String inviteText(String? apkUrl) => [
       'Register with your name and mobile number. An admin will approve you.',
     ].join('\n\n');
 
-class _Settings extends StatelessWidget {
-  const _Settings();
+class SettingsCard extends StatelessWidget {
+  const SettingsCard({super.key});
 
   Future<void> _turnOff(BuildContext context) async {
     try {
-      await Push.turnOffBrowser(context.read<Store>());
+      await Push.turnOff(context.read<Store>());
     } on ApiError catch (e) {
       if (context.mounted) showMessage(context, e.message);
     }
@@ -177,29 +178,32 @@ class _Settings extends StatelessWidget {
           value: store.dark,
           onChanged: store.setDark,
         ),
-        if (kIsWeb)
-          ListenableBuilder(
-            listenable: Listenable.merge([Push.state, Push.busy]),
-            builder: (context, _) {
-              final state = Push.state.value;
-              return SwitchListTile(
-                secondary: const Icon(Icons.notifications_outlined),
-                title: Text(tr('Notifications in this browser')),
-                subtitle: Push.busy.value
-                    ? Text(tr('Please wait'))
-                    : switch (state) {
-                        PushState.unavailable => Text(tr('This browser does not support notifications.')),
-                        PushState.needsInstall => Text(tr(iphoneHint)),
-                        PushState.blocked => Text(tr(blockedHint)),
-                        PushState.off || PushState.on => null,
-                      },
-                value: state == PushState.on,
-                onChanged: Push.busy.value || state == PushState.unavailable || state == PushState.needsInstall
-                    ? null
-                    : (on) => on ? allowPush(context) : _turnOff(context),
-              );
-            },
-          ),
+        ListenableBuilder(
+          listenable: Listenable.merge([Push.state, Push.busy]),
+          builder: (context, _) {
+            final state = Push.state.value;
+            return SwitchListTile(
+              secondary: const Icon(Icons.notifications_outlined),
+              title: Text(kIsWeb ? tr('Notifications in this browser') : tr('Notifications on this phone')),
+              subtitle: Push.busy.value
+                  ? Text(tr('Please wait'))
+                  : switch (state) {
+                      PushState.unavailable => Text(tr('This browser does not support notifications.')),
+                      PushState.needsInstall => Text(tr(iphoneHint)),
+                      PushState.blocked => Text(kIsWeb ? tr(blockedHint) : tr('Notifications are blocked. Allow them in your phone settings.')),
+                      PushState.off || PushState.on => null,
+                    },
+              value: state == PushState.on,
+              onChanged: Push.busy.value || state == PushState.unavailable || state == PushState.needsInstall
+                  ? null
+                  : (on) => !on
+                      ? _turnOff(context)
+                      : !kIsWeb && state == PushState.blocked
+                          ? openAppSettings()
+                          : allowPush(context),
+            );
+          },
+        ),
       ]),
     );
   }

@@ -34,13 +34,18 @@ class _MembersTabState extends State<MembersTab> {
     final store = context.watch<Store>();
     final proposed = (store.me?.isMainAdmin ?? false) ? store.members.where((m) => m.proposedBy != null).toList() : const <Member>[];
     final tagRequests = store.members.where((m) => m.requestedTag != null).toList();
-    final pool = store.members.where((m) => m.isActive != _movedOut);
+    // Someone who is no longer an admin has nobody who moved out in the list.
+    final movedOut = _movedOut && (store.me?.isAdmin ?? false);
+    final pool = store.members.where((m) => m.isActive != movedOut);
     final found = searchMembers(pool, _search.text);
     final searching = _search.text.isNotEmpty;
+    final isAdmin = store.me?.isAdmin ?? false;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => push(context, const MemberEditor()), icon: const Icon(Icons.person_add_alt), label: Text(tr('Add member'))),
+      floatingActionButton: isAdmin
+          ? FloatingActionButton.extended(
+              onPressed: () => push(context, const MemberEditor()), icon: const Icon(Icons.person_add_alt), label: Text(tr('Add member')))
+          : null,
       body: PageWidth(
         child: RefreshIndicator(
           onRefresh: store.refresh,
@@ -72,17 +77,18 @@ class _MembersTabState extends State<MembersTab> {
                   for (final m in tagRequests) _TagRequestCard(m, key: ValueKey(m.id)),
                 ],
                 Row(children: [
-                  Expanded(child: SectionTitle('${_movedOut ? tr('Moved out') : tr('Members')} (${found.length})')),
-                  PopupMenuButton<VoidCallback>(
-                    tooltip: tr('More'),
-                    onSelected: (f) => f(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: () => push(context, const ImportScreen()), child: Text(tr('Import from Excel or CSV'))),
-                      PopupMenuItem(
-                          value: () => setState(() => _movedOut = !_movedOut),
-                          child: Text(_movedOut ? tr('Show current members') : tr('Show moved out'))),
-                    ],
-                  ),
+                  Expanded(child: SectionTitle('${movedOut ? tr('Moved out') : tr('Members')} (${found.length})')),
+                  if (isAdmin)
+                    PopupMenuButton<VoidCallback>(
+                      tooltip: tr('More'),
+                      onSelected: (f) => f(),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: () => push(context, const ImportScreen()), child: Text(tr('Import from Excel or CSV'))),
+                        PopupMenuItem(
+                            value: () => setState(() => _movedOut = !_movedOut),
+                            child: Text(_movedOut ? tr('Show current members') : tr('Show moved out'))),
+                      ],
+                    ),
                 ]),
               ]),
             ),
@@ -90,7 +96,11 @@ class _MembersTabState extends State<MembersTab> {
               SliverToBoxAdapter(
                 child: EmptyState(
                     icon: Icons.person_search,
-                    text: searching ? tr('No member matches "{0}".', [_search.text]) : tr('Nobody here yet. Add members one by one, or import a list.')),
+                    text: searching
+                        ? tr('No member matches "{0}".', [_search.text])
+                        : isAdmin
+                            ? tr('Nobody here yet. Add members one by one, or import a list.')
+                            : tr('Nobody here yet.')),
               ),
             SliverList.builder(
               itemCount: found.length,
@@ -308,7 +318,7 @@ class MemberScreen extends StatelessWidget {
     final me = store.me;
     final m = store.members.where((x) => x.id == memberId).firstOrNull;
     if (m == null || me == null) return Scaffold(appBar: AppBar());
-    final mayEdit = !m.isAdmin || me.isMainAdmin || m.id == me.id;
+    final mayEdit = me.isAdmin && (!m.isAdmin || me.isMainAdmin || m.id == me.id);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Member')), actions: [
         if (mayEdit)
@@ -319,7 +329,7 @@ class MemberScreen extends StatelessWidget {
           Center(child: Avatar.member(m, radius: 56)),
           const SizedBox(height: 14),
           Text(m.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
-          Text(formatPhone(m.phone), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+          SelectionArea(child: Text(formatPhone(m.phone), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16))),
           const SizedBox(height: 10),
           Wrap(alignment: WrapAlignment.center, spacing: 6, children: [
             if (m.tag != null) TagChip(tr(m.tag!)),
@@ -329,92 +339,95 @@ class MemberScreen extends StatelessWidget {
             if (!m.hasLogin) TagChip(tr('Has not registered yet'), color: context.muted),
           ]),
           const SizedBox(height: 20),
-          Card(
-            child: Column(children: [
-              if (m.phone != null)
-                ListTile(
-                    leading: const Icon(Icons.call_outlined),
-                    title: Text(tr('Call')),
-                    onTap: () => launchUrl(Uri(scheme: 'tel', path: '+91${m.phone}'))),
-              if (me.isMainAdmin && m.isActive)
-                ListTile(
-                  leading: const Icon(Icons.shield_outlined),
-                  title: Text(tr('Admin rights')),
-                  subtitle: Text(roleLabel(m.role)),
-                  onTap: () async {
-                    final role = await showDialog<String>(
-                      context: context,
-                      builder: (context) => SimpleDialog(title: Text(tr('Rights for {0}', [m.name])), children: [
-                        for (final (value, text) in [
-                          ('member', tr('Member. No admin access.')),
-                          ('admin', tr('Admin. Manages members, events, attendance and notices.')),
-                          ('main_admin', tr('Main admin. Can also choose who is an admin.')),
-                        ])
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(context, value),
-                            child: Row(children: [
-                              Icon(value == m.role ? Icons.radio_button_checked : Icons.radio_button_off, color: context.accent),
-                              const SizedBox(width: 12),
-                              Expanded(child: Text(text)),
-                            ]),
-                          ),
-                      ]),
-                    );
-                    if (role == null || role == m.role || !context.mounted) return;
-                    await _run(context, (store) async {
-                      store.putMember(await store.api.call('PUT', '/members/${m.id}/role', {'role': role}));
-                      if (context.mounted && store.members.any((x) => x.id == m.id && x.proposedBy == me.id)) {
-                        showMessage(context, tr('Another main admin must approve this'));
-                      }
-                      if (m.id == me.id) await store.refresh();
-                    });
-                  },
-                ),
-              if (mayEdit && m.isActive && m.phone != null)
-                ListTile(
-                  leading: const Icon(Icons.lock_reset),
-                  title: Text(m.hasLogin ? tr('Reset PIN') : tr('Create a login for them')),
-                  subtitle: Text(m.hasLogin ? tr('If they forgot it') : tr('If they cannot register on their own')),
-                  onTap: () async {
-                    if (!await confirm(context, tr('Give {0} a new PIN?', [m.name]), tr('Their old PIN stops working. They choose their own after logging in.'), tr('New PIN')) ||
-                        !context.mounted) {
-                      return;
-                    }
-                    await _run(context, (store) async {
-                      final pin = (await store.api.post('/members/${m.id}/reset-pin'))['pin'] as String;
-                      if (!context.mounted) return;
-                      await showDialog<void>(
+          if (m.phone != null || me.isAdmin)
+            Card(
+              child: Column(children: [
+                if (m.phone != null)
+                  ListTile(
+                      leading: const Icon(Icons.call_outlined),
+                      title: Text(tr('Call')),
+                      onTap: () => launchUrl(Uri(scheme: 'tel', path: '+91${m.phone}'))),
+                if (me.isMainAdmin && m.isActive)
+                  ListTile(
+                    leading: const Icon(Icons.shield_outlined),
+                    title: Text(tr('Admin rights')),
+                    subtitle: Text(roleLabel(m.role)),
+                    onTap: () async {
+                      final role = await showDialog<String>(
                         context: context,
-                        builder: (context) => AlertDialog(
-                          title: Text(tr('New PIN')),
-                          content: Column(mainAxisSize: MainAxisSize.min, children: [
-                            SelectionArea(child: Text(pin, style: const TextStyle(fontSize: 34, letterSpacing: 6, fontWeight: FontWeight.w700))),
-                            const SizedBox(height: 10),
-                            Text(tr('Tell this to {0} only. It is not shown again.', [m.name])),
-                          ]),
-                          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done')))],
-                        ),
+                        builder: (context) => SimpleDialog(title: Text(tr('Rights for {0}', [m.name])), children: [
+                          for (final (value, text) in [
+                            ('member', tr('Member. No admin access.')),
+                            ('admin', tr('Admin. Manages members, events, attendance and notices.')),
+                            ('main_admin', tr('Main admin. Can also choose who is an admin.')),
+                          ])
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(context, value),
+                              child: Row(children: [
+                                Icon(value == m.role ? Icons.radio_button_checked : Icons.radio_button_off, color: context.accent),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text(text)),
+                              ]),
+                            ),
+                        ]),
                       );
-                      await store.refresh();
-                    });
-                  },
-                ),
-              if (mayEdit && !m.isAdmin)
-                ListTile(
-                  leading: Icon(m.isActive ? Icons.exit_to_app : Icons.undo, color: m.isActive ? context.danger : null),
-                  title: Text(m.isActive ? tr('Mark as moved out') : tr('Bring back as a member')),
-                  subtitle: m.isActive ? Text(tr('They lose access. Their past attendance is kept.')) : null,
-                  onTap: () async {
-                    if (m.isActive && !await confirm(context, tr('Mark {0} as moved out?', [m.name]), tr('They will be logged out.'), tr('Moved out'))) return;
-                    if (!context.mounted) return;
-                    await _run(context, (store) async =>
-                        store.putMember(await store.api.call('PATCH', '/members/${m.id}', {'status': m.isActive ? 'left' : 'active'})));
-                  },
-                ),
-            ]),
-          ),
-          SectionTitle(tr('Family members ({0})', [m.currentFamily.length])),
-          FamilyCard(family: m.currentFamily, owner: m.id == me.id ? null : m.id),
+                      if (role == null || role == m.role || !context.mounted) return;
+                      await _run(context, (store) async {
+                        store.putMember(await store.api.call('PUT', '/members/${m.id}/role', {'role': role}));
+                        if (context.mounted && store.members.any((x) => x.id == m.id && x.proposedBy == me.id)) {
+                          showMessage(context, tr('Another main admin must approve this'));
+                        }
+                        if (m.id == me.id) await store.refresh();
+                      });
+                    },
+                  ),
+                if (mayEdit && m.isActive && m.phone != null)
+                  ListTile(
+                    leading: const Icon(Icons.lock_reset),
+                    title: Text(m.hasLogin ? tr('Reset PIN') : tr('Create a login for them')),
+                    subtitle: Text(m.hasLogin ? tr('If they forgot it') : tr('If they cannot register on their own')),
+                    onTap: () async {
+                      if (!await confirm(context, tr('Give {0} a new PIN?', [m.name]), tr('Their old PIN stops working. They choose their own after logging in.'), tr('New PIN')) ||
+                          !context.mounted) {
+                        return;
+                      }
+                      await _run(context, (store) async {
+                        final pin = (await store.api.post('/members/${m.id}/reset-pin'))['pin'] as String;
+                        if (!context.mounted) return;
+                        await showDialog<void>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: Text(tr('New PIN')),
+                            content: Column(mainAxisSize: MainAxisSize.min, children: [
+                              SelectionArea(child: Text(pin, style: const TextStyle(fontSize: 34, letterSpacing: 6, fontWeight: FontWeight.w700))),
+                              const SizedBox(height: 10),
+                              Text(tr('Tell this to {0} only. It is not shown again.', [m.name])),
+                            ]),
+                            actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done')))],
+                          ),
+                        );
+                        await store.refresh();
+                      });
+                    },
+                  ),
+                if (mayEdit && !m.isAdmin)
+                  ListTile(
+                    leading: Icon(m.isActive ? Icons.exit_to_app : Icons.undo, color: m.isActive ? context.danger : null),
+                    title: Text(m.isActive ? tr('Mark as moved out') : tr('Bring back as a member')),
+                    subtitle: m.isActive ? Text(tr('They lose access. Their past attendance is kept.')) : null,
+                    onTap: () async {
+                      if (m.isActive && !await confirm(context, tr('Mark {0} as moved out?', [m.name]), tr('They will be logged out.'), tr('Moved out'))) return;
+                      if (!context.mounted) return;
+                      await _run(context, (store) async =>
+                          store.putMember(await store.api.call('PATCH', '/members/${m.id}', {'status': m.isActive ? 'left' : 'active'})));
+                    },
+                  ),
+              ]),
+            ),
+          if (me.isAdmin) ...[
+            SectionTitle(tr('Family members ({0})', [m.currentFamily.length])),
+            FamilyCard(family: m.currentFamily, owner: m.id == me.id ? null : m.id),
+          ],
         ]),
       ),
     );

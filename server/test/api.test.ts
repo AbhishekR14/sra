@@ -183,13 +183,13 @@ test('registering takes over the entry an admin typed in', async () => {
   assert.equal((await ok('GET', '/events', ravi.token))[0].my_attendance.guests, 2);
 });
 
-test('members cannot use admin features or see other people', async () => {
+test('members cannot use admin features', async () => {
   const m = await join('Member', '9000000003');
   const e = await event();
   const calls: [string, string, unknown?][] = [
-    ['GET', '/members'], ['POST', '/members', { name: 'Xx' }], ['POST', '/members/import', { rows: [{ name: 'Xx' }] }],
+    ['POST', '/members', { name: 'Xx' }], ['POST', '/members/import', { rows: [{ name: 'Xx' }] }],
     ['PATCH', `/members/${m.me.id}`, { tag: 'President' }], ['PUT', `/members/${m.me.id}/role`, { role: 'admin' }],
-    ['POST', `/members/${main.me.id}/reset-pin`], ['GET', `/members/${main.me.id}/photo`],
+    ['POST', `/members/${main.me.id}/reset-pin`],
     ['GET', '/registrations'], ['POST', '/events', {}], ['PUT', `/events/${e.id}`, {}], ['DELETE', `/events/${e.id}`],
     ['GET', `/events/${e.id}/attendance`], ['PUT', `/events/${e.id}/attendance/${m.me.id}`, { guests: 0 }],
     ['DELETE', `/events/${e.id}/attendance/${m.me.id}`], ['GET', `/events/${e.id}/feedback`],
@@ -539,4 +539,31 @@ test('notifications allowed while registering start once approved', async (t) =>
   await ok('POST', '/browsers', third.token, his.subscription);
   await ok('POST', '/logout', third.token, { device: his.subscription.endpoint });
   assert.equal((await db().query('select 1 from browsers')).rowCount, 1);
+
+  // The switch in the Android app: only the phone's own person can turn it off.
+  await ok('POST', '/devices/remove', main.token, { token: 'phone-of-waiting' });
+  assert.equal((await db().query('select 1 from devices')).rowCount, 1);
+  await ok('POST', '/devices/remove', token, { token: 'phone-of-waiting' });
+  assert.equal((await db().query('select 1 from devices')).rowCount, 0);
+});
+
+test('members see how to reach each other, and nothing more', async () => {
+  const a = await join('Asha', '9000000060');
+  const b = await join('Bala', '9000000061');
+  const gone = await join('Gone', '9000000062');
+  for (const x of [b, gone]) await ok('PATCH', '/me', x.token, { photo: JPEG, requestedTag: 'Treasurer' });
+  await ok('POST', '/family', b.token, { name: 'Meena', relation: 'Daughter' });
+  await ok('POST', '/members', main.token, { name: 'Typed in', phone: '9000000063' });
+  await ok('PATCH', `/members/${gone.me.id}`, main.token, { status: 'left' });
+
+  const seen = await ok('GET', '/members', a.token);
+  assert.deepEqual(seen.map((m: any) => m.name), ['Asha', 'Bala', 'President', 'Typed in']);
+  assert.deepEqual(seen[1], { id: b.me.id, name: 'Bala', phone: '9000000061', photo_version: 1, tag: null, role: 'member' });
+  assert.equal((await call('GET', `/members/${b.me.id}/photo`, a.token)).status, 200);
+  assert.equal((await call('GET', `/members/${gone.me.id}/photo`, a.token)).status, 404);
+
+  const all = await ok('GET', '/members', main.token);
+  assert.equal(all.length, 5);
+  assert.equal(all.find((m: any) => m.name === 'Bala').family[0].name, 'Meena');
+  assert.equal((await call('GET', '/members')).status, 401);
 });
