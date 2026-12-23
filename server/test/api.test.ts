@@ -552,13 +552,17 @@ test('members see how to reach each other, and nothing more', async () => {
   const b = await join('Bala', '9000000061');
   const gone = await join('Gone', '9000000062');
   for (const x of [b, gone]) await ok('PATCH', '/me', x.token, { photo: JPEG, requestedTag: 'Treasurer' });
-  await ok('POST', '/family', b.token, { name: 'Meena', relation: 'Daughter' });
+  const meena = await ok('POST', '/family', b.token, { name: 'Meena', relation: 'Daughter' });
+  const removed = await ok('POST', '/family', b.token, { name: 'Ravi' });
+  await ok('DELETE', `/family/${removed.id}`, b.token);
   await ok('POST', '/members', main.token, { name: 'Typed in', phone: '9000000063' });
   await ok('PATCH', `/members/${gone.me.id}`, main.token, { status: 'left' });
 
   const seen = await ok('GET', '/members', a.token);
   assert.deepEqual(seen.map((m: any) => m.name), ['Asha', 'Bala', 'President', 'Typed in']);
-  assert.deepEqual(seen[1], { id: b.me.id, name: 'Bala', phone: '9000000061', photo_version: 1, tag: null, role: 'member' });
+  assert.deepEqual(seen[1], { id: b.me.id, name: 'Bala', phone: '9000000061', photo_version: 1, tag: null, role: 'member',
+    family: [{ id: meena.id, name: 'Meena', relation: 'Daughter', removed: false }] });
+  assert.equal((await call('PUT', `/family/${meena.id}`, a.token, { name: 'Changed' })).status, 404);
   assert.equal((await call('GET', `/members/${b.me.id}/photo`, a.token)).status, 200);
   assert.equal((await call('GET', `/members/${gone.me.id}/photo`, a.token)).status, 404);
 

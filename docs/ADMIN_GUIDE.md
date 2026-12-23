@@ -20,7 +20,7 @@ Several admins can mark at once. Without internet, marks are saved on the phone 
 
 ## What members see
 
-Approved members can open **Members** to find the name, photo, tag and phone number of everyone in the list, and call them. They cannot change anything there. Family details and people who moved out are shown only to admins, and people waiting for approval do not see the list.
+Approved members can open **Members** to find the name, photo, tag, phone number and family members of everyone in the list, and call them. They cannot change anything there. People who moved out are shown only to admins, and people waiting for approval do not see the list.
 
 ## Who is coming
 

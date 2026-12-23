@@ -4,10 +4,10 @@ import { db, one } from '../db.js';
 import { type App, type Me, body, fail, idParam, isAdmin, log, signedIn } from '../http.js';
 import * as rules from '../rules.js';
 
-/** SQL for a person's family as a JSON list. Removed ones are included so past attendance can name them. */
-export const familyOf = (column: 'member_id' | 'registration_id', owner: string) =>
+/** SQL for a person's family as a JSON list. Removed ones are included so past attendance can name them, unless `current`. */
+export const familyOf = (column: 'member_id' | 'registration_id', owner: string, current = false) =>
   `(select coalesce(json_agg(json_build_object('id', f.id, 'name', f.name, 'relation', f.relation, 'removed', f.removed)
-      order by f.created_at), '[]') from family_members f where f.${column} = ${owner})`;
+      order by f.created_at), '[]') from family_members f where f.${column} = ${owner}${current ? ' and not f.removed' : ''})`;
 
 const relation = z.string().trim().max(40).transform((v) => v || null).nullable().default(null);
 

@@ -277,7 +277,8 @@ const _relations = ['Wife', 'Husband', 'Son', 'Daughter', 'Mother', 'Father'];
 
 /// A person's family, with ways to add, change and remove. [owner] is set when an admin edits another member.
 class FamilyCard extends StatelessWidget {
-  const FamilyCard({super.key, required this.family, this.owner});
+  const FamilyCard({super.key, required this.family, this.owner, this.readOnly = false});
+  final bool readOnly;
   final List<FamilyMember> family;
   final String? owner;
 
@@ -345,14 +346,15 @@ class FamilyCard extends StatelessWidget {
               leading: Avatar(name: f.name, radius: 18),
               title: Text(f.name, style: const TextStyle(fontSize: 17)),
               subtitle: f.relation == null ? null : Text(tr(f.relation!)),
-              onTap: () => _edit(context, f),
-              trailing: IconButton(tooltip: tr('Remove {0}', [f.name]), onPressed: () => _remove(context, f), icon: const Icon(Icons.close)),
+              onTap: readOnly ? null : () => _edit(context, f),
+              trailing: readOnly ? null : IconButton(tooltip: tr('Remove {0}', [f.name]), onPressed: () => _remove(context, f), icon: const Icon(Icons.close)),
             ),
-          ListTile(
-            leading: Icon(Icons.person_add_alt, color: context.accent),
-            title: Text(tr('Add family member')),
-            onTap: () => _edit(context),
-          ),
+          if (!readOnly)
+            ListTile(
+              leading: Icon(Icons.person_add_alt, color: context.accent),
+              title: Text(tr('Add family member')),
+              onTap: () => _edit(context),
+            ),
         ]),
       );
 }

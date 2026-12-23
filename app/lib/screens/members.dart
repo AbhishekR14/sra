@@ -424,9 +424,9 @@ class MemberScreen extends StatelessWidget {
                   ),
               ]),
             ),
-          if (me.isAdmin) ...[
+          if (me.isAdmin || m.currentFamily.isNotEmpty) ...[
             SectionTitle(tr('Family members ({0})', [m.currentFamily.length])),
-            FamilyCard(family: m.currentFamily, owner: m.id == me.id ? null : m.id),
+            FamilyCard(family: m.currentFamily, owner: m.id == me.id ? null : m.id, readOnly: !me.isAdmin),
           ],
         ]),
       ),
