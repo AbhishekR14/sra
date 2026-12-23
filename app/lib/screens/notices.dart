@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -28,14 +29,14 @@ class _NoticesTabState extends State<NoticesTab> {
           ? FloatingActionButton.extended(
               onPressed: () => push(context, const NoticeEditor()),
               icon: const Icon(Icons.campaign_outlined),
-              label: const Text('Send notification'))
+              label: Text(tr('Send notification')))
           : null,
       body: RefreshIndicator(
         onRefresh: store.refresh,
         child: PageWidth(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
             if (store.notices.isEmpty)
-              const EmptyState(icon: Icons.notifications_none, text: 'No notices yet. Messages from the association appear here.'),
+              EmptyState(icon: Icons.notifications_none, text: tr('No notices yet. Messages from the association appear here.')),
             for (final n in store.notices)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -51,7 +52,7 @@ class _NoticesTabState extends State<NoticesTab> {
                         const SizedBox(height: 4),
                         Text(n.body, style: const TextStyle(fontSize: 16, height: 1.4)),
                         const SizedBox(height: 8),
-                        Text(formatWhen(n.createdAt), style: const TextStyle(fontSize: 13, color: Colors.black54)),
+                        Text(formatWhen(n.createdAt), style: TextStyle(fontSize: 13, color: context.muted)),
                       ]),
                     ),
                   ),
@@ -77,7 +78,9 @@ class _NoticeEditorState extends State<NoticeEditor> {
   late final _body = TextEditingController(
       text: widget.event == null
           ? ''
-          : 'Join us on ${formatWhen(widget.event!.startsAt)}${widget.event!.venue.isEmpty ? '' : ' at ${widget.event!.venue}'}.');
+          : widget.event!.venue.isEmpty
+              ? tr('Join us on {0}.', [formatWhen(widget.event!.startsAt)])
+              : tr('Join us on {0} at {1}.', [formatWhen(widget.event!.startsAt), widget.event!.venue]));
 
   /// What to tell the admin once the notice is out.
   String? _sent;
@@ -91,32 +94,33 @@ class _NoticeEditorState extends State<NoticeEditor> {
 
   Future<void> _send() async {
     final store = context.read<Store>();
-    if (!await confirm(context, 'Send to all members?', 'Everyone will see "${_title.text.trim()}".', 'Send')) return;
+    if (!await confirm(context, tr('Send to all members?'), tr('Everyone will see "{0}".', [_title.text.trim()]), tr('Send'))) return;
     final r = await store.api
         .post('/notices', {'title': _title.text, 'body': _body.text, 'eventId': widget.event?.id});
     if (!mounted) return;
+    final sent = tr('Sent to {0} phones and {1} browsers. It is also on the Notices page for everyone.', [r['phones'], r['browsers']]);
     setState(() => _sent = r['pushReady'] as bool
-        ? 'Sent to ${r['phones']} phones. It is also on the Notices page for everyone.'
-        : 'Added to the Notices page. Phone notifications are not set up yet, so share it on WhatsApp too.');
+        ? sent
+        : '$sent ${tr('Notifications in the Android app are not set up yet, so share it on WhatsApp too.')}');
     await store.refresh();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Send notification')),
+        appBar: AppBar(title: Text(tr('Send notification'))),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: PageWidth(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (_sent == null) ...[
-                TextField(controller: _title, maxLength: 100, decoration: const InputDecoration(labelText: 'Title')),
+                TextField(controller: _title, maxLength: 100, decoration: InputDecoration(labelText: tr('Title'))),
                 const SizedBox(height: 6),
                 TextField(
                     controller: _body,
                     minLines: 4,
                     maxLines: null,
                     maxLength: 1000,
-                    decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true)),
+                    decoration: InputDecoration(labelText: tr('Message'), alignLabelWithHint: true)),
               ] else ...[
                 Text(_title.text.trim(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
@@ -124,18 +128,18 @@ class _NoticeEditorState extends State<NoticeEditor> {
               ],
               const SizedBox(height: 14),
               if (_sent == null)
-                ActionButton(label: 'Send to all members', icon: Icons.send, onPressed: _send)
+                ActionButton(label: tr('Send to all members'), icon: Icons.send, onPressed: _send)
               else ...[
-                Card(child: ListTile(leading: const Icon(Icons.check_circle, color: present), title: Text(_sent!))),
+                Card(child: ListTile(leading: Icon(Icons.check_circle, color: context.good), title: Text(_sent!))),
                 const SizedBox(height: 14),
-                FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+                FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
               ],
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () =>
                     shareOnWhatsApp('*${_title.text.trim()}*\n\n${_body.text.trim()}\n\n$associationName\n$siteUrl'),
                 icon: const Icon(Icons.share_outlined),
-                label: const Text('Share on WhatsApp'),
+                label: Text(tr('Share on WhatsApp')),
               ),
             ]),
           ),

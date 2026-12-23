@@ -11,8 +11,14 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'config.dart';
+import 'l10n.dart';
 import 'models.dart';
-import 'widgets.dart';
+import 'widgets.dart' show showMessage;
+
+// Reports and posters are always in English: they are shared with everyone, and the
+// PDF writer cannot join Hindi and Kannada letters correctly.
+final _day = DateFormat('EEE, d MMM y');
+String _when(DateTime t) => '${_day.format(t)}, ${DateFormat('h:mm a').format(t)}';
 
 class ExportFile {
   ExportFile(this.name, this.type, this.bytes);
@@ -61,7 +67,9 @@ class ReportMember {
 }
 
 /// One person who came to an event.
-typedef Attendee = ({String name, String type, String cameWith});
+///
+/// [more] is set instead for a number of people whose names were not given.
+typedef Attendee = ({String name, String type, String cameWith, int more});
 
 class Report {
   Report(this.from, this.to, Json j)
@@ -90,13 +98,18 @@ class Report {
   List<Attendee> attendees(ReportEvent e) => [
         for (final m in allMembers)
           if (m.attended[e.id] case final party?) ...[
-            (name: m.title, type: 'Member', cameWith: ''),
+            (name: m.title, type: 'Member', cameWith: '', more: 0),
             if (everyone) ...[
               for (final f in m.family)
-                if (party.familyIds.contains(f.id)) (name: f.name, type: f.relation ?? 'Family', cameWith: m.name),
-              for (final name in party.names) (name: name, type: 'Guest', cameWith: m.name),
+                if (party.familyIds.contains(f.id)) (name: f.name, type: f.relation ?? 'Family', cameWith: m.name, more: 0),
+              for (final name in party.names) (name: name, type: 'Guest', cameWith: m.name, more: 0),
               if (party.others > party.names.length)
-                (name: '${party.others - party.names.length} more (no name given)', type: 'Guest', cameWith: m.name),
+                (
+                  name: '${party.others - party.names.length} more (no name given)',
+                  type: 'Guest',
+                  cameWith: m.name,
+                  more: party.others - party.names.length
+                ),
             ],
           ],
       ];
@@ -156,7 +169,7 @@ class Report {
     final list = book['Events'];
     add(list, ['Event', 'Date', 'Venue', 'Members', if (everyone) ...['Family and guests', 'Total']], heading: true);
     for (final e in events) {
-      add(list, [e.name, formatWhen(e.startsAt), e.venue, e.members, if (everyone) ...[e.guests, e.total]]);
+      add(list, [e.name, _when(e.startsAt), e.venue, e.members, if (everyone) ...[e.guests, e.total]]);
     }
     widths(list, [28, 28, 28]);
 
@@ -164,7 +177,7 @@ class Report {
     add(came, ['Event', 'Date', 'Name', if (everyone) ...['Type', 'Came with']], heading: true);
     for (final e in events) {
       for (final a in attendees(e)) {
-        add(came, [e.name, dayFormat.format(e.startsAt), a.name, if (everyone) ...[a.type, a.cameWith]]);
+        add(came, [e.name, _day.format(e.startsAt), a.name, if (everyone) ...[a.type, a.cameWith]]);
       }
     }
     widths(came, [28, 20, 28, 14, 28]);
@@ -211,7 +224,7 @@ class Report {
         heading('Events'),
         table(['Event', 'Date', 'Members', if (everyone) ...['Family and guests', 'Total']], [
           for (final e in events)
-            [e.name, dayFormat.format(e.startsAt), e.members, if (everyone) ...[e.guests, e.total]],
+            [e.name, _day.format(e.startsAt), e.members, if (everyone) ...[e.guests, e.total]],
         ], [3, 2, 1, if (everyone) ...[1.6, 1]]),
         heading(everyone ? 'People' : 'Members'),
         table(['Name', if (everyone) 'Family of', 'Phone', 'Attended', 'Percent', if (everyone) 'Brought'], [
@@ -225,7 +238,7 @@ class Report {
           ],
         ], [3, if (everyone) 2.4, 1.6, 1.2, 1, if (everyone) 1]),
         for (final e in events) ...[
-          heading('Who came to ${e.name}, ${dayFormat.format(e.startsAt)} (${totalFor(e)})'),
+          heading('Who came to ${e.name}, ${_day.format(e.startsAt)} (${totalFor(e)})'),
           if (attendees(e).isEmpty) pw.Text('Nobody was marked present.', style: const pw.TextStyle(fontSize: 10))
           else
             table(['Name', if (everyone) ...['Type', 'Came with']],
@@ -262,7 +275,7 @@ Future<ExportFile> qrPoster(Event e, String link) async {
             textAlign: pw.TextAlign.center,
             style: pw.TextStyle(fontSize: 32, fontWeight: pw.FontWeight.bold, color: _navy)),
         pw.SizedBox(height: 6),
-        pw.Text(formatWhen(e.startsAt), style: const pw.TextStyle(fontSize: 16)),
+        pw.Text(_when(e.startsAt), style: const pw.TextStyle(fontSize: 16)),
         pw.SizedBox(height: 26),
         pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: link, width: 300, height: 300),
         pw.SizedBox(height: 26),
@@ -281,9 +294,9 @@ Future<void> saveFile(BuildContext context, ExportFile file) async {
   try {
     saved = await FilePicker.saveFile(fileName: file.name, bytes: file.bytes, mimeType: file.type);
   } catch (_) {
-    throw ApiError('The file could not be saved');
+    throw ApiError(tr('The file could not be saved'));
   }
-  if (context.mounted && (saved != null || kIsWeb)) showMessage(context, 'Saved ${file.name}');
+  if (context.mounted && (saved != null || kIsWeb)) showMessage(context, tr('Saved {0}', [file.name]));
 }
 
 Future<void> shareFile(ExportFile file) => SharePlus.instance

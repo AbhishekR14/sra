@@ -2,14 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
 class FeedbackForm extends StatefulWidget {
-  const FeedbackForm(this.eventId, {super.key});
-  final String eventId;
+  const FeedbackForm({super.key, this.eventId});
+
+  /// Null for something about the association in general.
+  final String? eventId;
 
   @override
   State<FeedbackForm> createState() => _FeedbackFormState();
@@ -31,9 +34,9 @@ class _FeedbackFormState extends State<FeedbackForm> {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'feedback', label: Text('Feedback')),
-                ButtonSegment(value: 'complaint', label: Text('Complaint')),
+              segments: [
+                ButtonSegment(value: 'feedback', label: Text(tr('Feedback'))),
+                ButtonSegment(value: 'complaint', label: Text(tr('Complaint'))),
               ],
               selected: {_kind},
               onSelectionChanged: (s) => setState(() => _kind = s.first),
@@ -44,21 +47,21 @@ class _FeedbackFormState extends State<FeedbackForm> {
               minLines: 3,
               maxLines: null,
               maxLength: 2000,
-              decoration: const InputDecoration(hintText: 'What went well, or what should be better?', counterText: ''),
+              decoration: InputDecoration(hintText: widget.eventId == null ? tr('What should the association know?') : tr('What went well, or what should be better?'), counterText: ''),
             ),
             const SizedBox(height: 8),
-            const Text('Only association admins can read this. They will see your name.',
-                style: TextStyle(color: Colors.black54)),
+            Text(tr('Only association admins can read this.'),
+                style: TextStyle(color: context.muted)),
             const SizedBox(height: 14),
             ActionButton(
-              label: 'Send to admins',
+              label: tr('Send to admins'),
               onPressed: () async {
                 await context
                     .read<Store>()
                     .api
-                    .post('/events/${widget.eventId}/feedback', {'kind': _kind, 'message': _message.text});
+                    .post(widget.eventId == null ? '/feedback' : '/events/${widget.eventId}/feedback', {'kind': _kind, 'message': _message.text});
                 _message.clear();
-                if (context.mounted) showMessage(context, 'Thank you. The admins will read it.');
+                if (context.mounted) showMessage(context, tr('Thank you. The admins will read it.'));
               },
             ),
           ]),
@@ -66,19 +69,50 @@ class _FeedbackFormState extends State<FeedbackForm> {
       );
 }
 
-class FeedbackList extends StatelessWidget {
-  const FeedbackList(this.eventId, {super.key});
-  final String eventId;
+/// Feedback or a complaint that is not about an event. Admins can also read everything from here.
+class FeedbackScreen extends StatelessWidget {
+  const FeedbackScreen({super.key});
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Feedback')),
+        appBar: AppBar(title: Text(tr('Feedback or complaint'))),
+        body: PageWidth(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (context.watch<Store>().me?.isAdmin ?? false) ...[
+              Card(
+                child: ListTile(
+                  leading: Icon(Icons.rate_review_outlined, color: context.accent),
+                  title: Text(tr('Read feedback and complaints')),
+                  subtitle: Text(tr('Everything members sent. Only admins can see this.')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => push(context, const FeedbackList()),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+            Text(tr('Tell the association about anything, such as security, water, roads or an idea. For an event, open that event and write there.'), style: TextStyle(fontSize: 16)),
+            const SizedBox(height: 14),
+            const FeedbackForm(),
+          ]),
+        ),
+      );
+}
+
+class FeedbackList extends StatelessWidget {
+  const FeedbackList({super.key, this.eventId});
+
+  /// Null to show everything, about events and in general.
+  final String? eventId;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(tr('Feedback'))),
         body: PageWidth(
           child: Loader<List<EventFeedback>>(
             load: (api) async =>
-                [for (final j in await api.get('/events/$eventId/feedback') as List) EventFeedback.fromJson(j as Json)],
+                [for (final j in await api.get(eventId == null ? '/feedback' : '/events/$eventId/feedback') as List) EventFeedback.fromJson(j as Json)],
             builder: (context, items) => items.isEmpty
-                ? const EmptyState(icon: Icons.rate_review_outlined, text: 'No feedback for this event yet.')
+                ? EmptyState(icon: Icons.rate_review_outlined, text: tr('No feedback yet.'))
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: items.length,
@@ -96,13 +130,17 @@ class FeedbackList extends StatelessWidget {
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(f.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                                   Text('${formatPhone(f.phone)} · ${formatWhen(f.createdAt)}',
-                                      style: const TextStyle(fontSize: 13, color: Colors.black54)),
+                                      style: TextStyle(fontSize: 13, color: context.muted)),
                                 ]),
                               ),
-                              if (f.isComplaint) const TagChip('Complaint', color: signalRed),
+                              if (f.isComplaint) TagChip(tr('Complaint'), color: context.danger),
                             ]),
+                            if (eventId == null) ...[
+                              const SizedBox(height: 8),
+                              Text(f.eventName ?? tr('About the association'), style: TextStyle(fontWeight: FontWeight.w600, color: context.accent)),
+                            ],
                             const SizedBox(height: 10),
-                            SelectableText(f.message, style: const TextStyle(fontSize: 16, height: 1.4)),
+                            SelectionArea(child: Text(f.message, style: const TextStyle(fontSize: 16, height: 1.4))),
                           ]),
                         ),
                       );
@@ -135,10 +173,10 @@ class _LoaderState<T> extends State<Loader<T>> {
             return Center(
               child: EmptyState(
                 icon: Icons.cloud_off,
-                text: s.error is ApiError ? '${s.error}' : 'Something went wrong.',
+                text: s.error is ApiError ? '${s.error}' : tr('Something went wrong.'),
                 action: FilledButton(
                     onPressed: () => setState(() => _future = widget.load(context.read<Store>().api)),
-                    child: const Text('Try again')),
+                    child: Text(tr('Try again'))),
               ),
             );
           }

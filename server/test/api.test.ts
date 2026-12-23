@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { createDecipheriv, createECDH, createVerify, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import pg from 'pg';
@@ -210,7 +210,7 @@ test('only a main admin can control other admins', async () => {
   assert.equal((await call('PUT', `/members/${m.me.id}/role`, a.token, { role: 'admin' })).status, 403);
   assert.equal((await call('POST', `/members/${b.me.id}/reset-pin`, a.token)).status, 403);
   assert.equal((await call('PATCH', `/members/${main.me.id}`, a.token, { phone: '9111111111' })).status, 403);
-  await ok('PATCH', `/members/${m.me.id}`, a.token, { tag: 'Block captain' });
+  await ok('PATCH', `/members/${m.me.id}`, a.token, { name: 'New name' });
   assert.equal((await call('PUT', `/members/${main.me.id}/role`, main.token, { role: 'member' })).status, 400);
   assert.equal((await call('PATCH', `/members/${b.me.id}`, main.token, { status: 'left' })).status, 400);
   const typed = await ok('POST', '/members', main.token, { name: 'No login' });
@@ -350,12 +350,12 @@ test('notices are saved even when push is not set up', async () => {
 
 test('push goes to active members only, and forgets uninstalled phones', async (t) => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const m = await join('Member', '9000000012');
+  const gone = await join('Moved', '9000000013');
   process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({
     project_id: 'demo', client_email: 'x@demo', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
   });
   t.after(() => { delete process.env.FIREBASE_SERVICE_ACCOUNT; });
-  const m = await join('Member', '9000000012');
-  const gone = await join('Moved', '9000000013');
   await ok('POST', '/devices', main.token, { token: 'phone-of-main' });
   await ok('POST', '/devices', m.token, { token: 'uninstalled-phone' });
   await ok('POST', '/devices', gone.token, { token: 'phone-of-moved' });
@@ -380,4 +380,134 @@ test('push goes to active members only, and forgets uninstalled phones', async (
   assert.deepEqual(sent[0].notification, { title: 'Meeting', body: 'Sunday 10 AM' });
   await ok('POST', '/notices', main.token, { title: 'Again', body: 'Sunday 10 AM' });
   assert.equal(sent.length, 3);
+});
+
+test('only main admins set tags, but any admin approves a request', async () => {
+  const a = await admin('Admin', '9000000030');
+  const m = await join('Member', '9000000031');
+  await ok('PATCH', `/members/${m.me.id}`, main.token, { tag: 'Secretary' });
+  assert.equal((await call('PATCH', `/members/${m.me.id}`, a.token, { tag: 'President' })).status, 403);
+  assert.equal((await call('PATCH', `/members/${m.me.id}`, a.token, { tag: '' })).status, 403);
+  assert.equal((await call('POST', '/members', a.token, { name: 'Typed', tag: 'President' })).status, 403);
+  await ok('POST', '/members', a.token, { name: 'Typed', tag: '' });
+  // Older apps send the unchanged tag with every edit.
+  assert.equal((await ok('PATCH', `/members/${m.me.id}`, a.token, { name: 'Renamed', tag: 'Secretary' })).tag, 'Secretary');
+  await ok('PATCH', '/me', m.token, { requestedTag: 'Treasurer' });
+  assert.equal((await ok('POST', `/members/${m.me.id}/tag`, a.token, { approve: true })).tag, 'Treasurer');
+  await ok('PATCH', '/me', a.token, { requestedTag: 'President' });
+  assert.equal((await call('POST', `/members/${a.me.id}/tag`, a.token, { approve: true })).status, 403);
+  await ok('POST', `/members/${a.me.id}/tag`, main.token, { approve: true });
+});
+
+test('feedback can be about an event or about the association', async () => {
+  const m = await join('Member', '9000000032');
+  const e = await event();
+  await ok('POST', `/events/${e.id}/feedback`, m.token, { kind: 'feedback', message: 'Nice food' });
+  await ok('POST', '/feedback', m.token, { kind: 'complaint', message: 'Street light broken' });
+  assert.equal((await call('GET', '/feedback', m.token)).status, 403);
+  const all = await ok('GET', '/feedback', main.token);
+  assert.deepEqual(all.map((f: any) => [f.message, f.event_name, f.kind]), [['Street light broken', null, 'complaint'], ['Nice food', 'Ugadi', 'feedback']]);
+  assert.deepEqual((await ok('GET', `/events/${e.id}/feedback`, main.token)).map((f: any) => f.message), ['Nice food']);
+  const { token } = await ok('POST', '/register', undefined, { name: 'Waiting', phone: '9000000033', pin: '482913' });
+  assert.equal((await call('POST', '/feedback', token, { kind: 'feedback', message: 'Hello' })).status, 403);
+});
+
+/** A browser that can read what is sent to it (RFC 8291). */
+function browser(endpoint: string) {
+  const ecdh = createECDH('prime256v1');
+  const pub = ecdh.generateKeys();
+  const auth = randomBytes(16);
+  const hkdf = (key: Buffer, salt: Buffer, info: Buffer, n: number) => Buffer.from(hkdfSync('sha256', key, salt, info, n));
+  return {
+    subscription: { endpoint, p256dh: pub.toString('base64url'), auth: auth.toString('base64url') },
+    read(data: Uint8Array) {
+      const b = Buffer.from(data);
+      const salt = b.subarray(0, 16);
+      const sender = b.subarray(21, 21 + b[20]);
+      const secret = hkdf(ecdh.computeSecret(sender), auth, Buffer.concat([Buffer.from('WebPush: info\0'), pub, sender]), 32);
+      const body = b.subarray(21 + b[20]);
+      const d = createDecipheriv('aes-128-gcm', hkdf(secret, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16),
+        hkdf(secret, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+      d.setAuthTag(body.subarray(-16));
+      const text = Buffer.concat([d.update(body.subarray(0, -16)), d.final()]).toString();
+      return JSON.parse(text.slice(0, text.lastIndexOf('\x02')));
+    },
+  };
+}
+
+test('browsers get notifications, encrypted and signed', async (t) => {
+  const m = await join('Member', '9000000034');
+  const a = await admin('Admin', '9000000035');
+  const mine = browser('https://updates.push.services.mozilla.com/wpush/v2/member');
+  const his = browser('https://fcm.googleapis.com/fcm/send/admin');
+  const off = browser('https://web.push.apple.com/turned-off');
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://localhost/x', 'https://evil.com/fcm.googleapis.com', 'https://fcm.googleapis.com:8443/x', 'https://xpush.apple.com/x']) {
+    assert.equal((await call('POST', '/browsers', m.token, { ...mine.subscription, endpoint: bad })).status, 400, bad);
+  }
+  const { key } = await ok('GET', '/browsers/key', m.token);
+  assert.equal((await ok('GET', '/browsers/key', a.token)).key, key);
+  await ok('POST', '/browsers', m.token, mine.subscription);
+  await ok('POST', '/browsers', a.token, his.subscription);
+  await ok('POST', '/browsers', a.token, off.subscription);
+
+  const sent: { url: string; init: any }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: any) => {
+    sent.push({ url, init });
+    return new Response(null, { status: url === off.subscription.endpoint ? 410 : 201 });
+  });
+  const e = await event();
+  const r = await ok('POST', '/notices', main.token, { title: 'Meeting', body: 'ಸಭೆ at 10', eventId: e.id });
+  assert.deepEqual([r.phones, r.browsers], [0, 2]);
+  const got = sent.find((x) => x.url === mine.subscription.endpoint)!;
+  assert.deepEqual(mine.read(got.init.body), { title: 'Meeting', text: 'ಸಭೆ at 10', eventId: e.id });
+  const [, jwt, k] = got.init.headers.Authorization.match(/^vapid t=([^,]+), k=(.+)$/);
+  assert.equal(k, key);
+  const [head, claims, signature] = jwt.split('.');
+  const point = Buffer.from(key, 'base64url');
+  const jwk = { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') };
+  assert.ok(createVerify('SHA256').update(`${head}.${claims}`)
+    .verify({ key: jwk, format: 'jwk', dsaEncoding: 'ieee-p1363' } as any, signature, 'base64url'));
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url').toString()).aud, 'https://updates.push.services.mozilla.com');
+
+  // A new registration is told to admins only, and the browser that was turned off is forgotten.
+  sent.length = 0;
+  await ok('POST', '/register', undefined, { name: 'Suresh', phone: '9000000036', pin: '482913' });
+  assert.deepEqual(sent.map((x) => x.url), [his.subscription.endpoint]);
+  assert.equal(his.read(sent[0].init.body).text, 'Suresh is waiting for approval');
+
+  sent.length = 0;
+  await ok('POST', '/browsers/remove', a.token, { endpoint: mine.subscription.endpoint }); // someone else's: ignored
+  await ok('POST', '/logout', a.token, { device: his.subscription.endpoint });
+  await ok('POST', '/notices', main.token, { title: 'Again', body: 'Hello' });
+  assert.deepEqual(sent.map((x) => x.url), [mine.subscription.endpoint]);
+});
+
+test('a new main admin needs the approval of another main admin', async () => {
+  const [b, c, d] = [await admin('Bala', '9000000040'), await admin('Chitra', '9000000041'), await join('Divya', '9000000042')];
+  const role = (id: string, by: { token: string }, to: string) => call('PUT', `/members/${id}/role`, by.token, { role: to });
+  assert.equal((await role(b.me.id, main, 'main_admin')).data.role, 'main_admin'); // the only one has nobody to ask
+
+  const asked = (await role(c.me.id, main, 'main_admin')).data;
+  assert.deepEqual([asked.role, asked.main_admin_requested_by], ['admin', main.me.id]);
+  assert.equal((await role(c.me.id, main, 'main_admin')).data.role, 'admin'); // asking twice is not approving
+  assert.equal((await role(c.me.id, c, 'main_admin')).status, 403);
+  const done = (await role(c.me.id, b, 'main_admin')).data;
+  assert.deepEqual([done.role, done.main_admin_requested_by], ['main_admin', null]);
+
+  // Rejected, and then a fresh proposal is needed.
+  await role(d.me.id, main, 'main_admin');
+  assert.deepEqual([(await role(d.me.id, b, 'member')).data].map((m) => [m.role, m.main_admin_requested_by]), [['member', null]]);
+  assert.equal((await role(d.me.id, b, 'main_admin')).data.role, 'member');
+  // A proposal ends when the one who made it is no longer a main admin.
+  await role(b.me.id, main, 'member');
+  assert.equal((await role(d.me.id, c, 'main_admin')).data.role, 'member');
+  assert.equal((await role(d.me.id, main, 'main_admin')).data.role, 'main_admin');
+});
+
+test('two main admins proposing at the same moment make exactly one decision', async () => {
+  const [b, d] = [await admin('Bala', '9000000043'), await join('Divya', '9000000044')];
+  await ok('PUT', `/members/${b.me.id}/role`, main.token, { role: 'main_admin' });
+  await Promise.all([main, b].map((x) => ok('PUT', `/members/${d.me.id}/role`, x.token, { role: 'main_admin' })));
+  const m = (await ok('GET', '/members', main.token)).find((x: any) => x.id === d.me.id);
+  assert.deepEqual([m.role, m.main_admin_requested_by], ['main_admin', null]);
 });

@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../config.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -15,6 +17,7 @@ import 'attendance.dart';
 import 'checkin.dart';
 import 'feedback.dart';
 import 'notices.dart';
+import 'rsvps.dart';
 
 class EventsTab extends StatelessWidget {
   const EventsTab({super.key});
@@ -28,7 +31,7 @@ class EventsTab extends StatelessWidget {
       backgroundColor: Colors.transparent,
       floatingActionButton: store.me?.isAdmin ?? false
           ? FloatingActionButton.extended(
-              onPressed: () => push(context, const EventEditor()), icon: const Icon(Icons.add), label: const Text('New event'))
+              onPressed: () => push(context, const EventEditor()), icon: const Icon(Icons.add), label: Text(tr('New event')))
           : null,
       body: RefreshIndicator(
         onRefresh: store.refresh,
@@ -36,17 +39,27 @@ class EventsTab extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              if (!(store.me?.pending ?? false))
+              if (!(store.me?.pending ?? false)) ...[
                 FilledButton.icon(
                   onPressed: () => push(context, const ScanScreen()),
                   icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('Scan QR to mark my attendance'),
+                  label: Text(tr('Scan QR to mark my attendance')),
                 ),
+                const SizedBox(height: 10),
+                Center(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(64, 44), shape: const StadiumBorder()),
+                    onPressed: () => push(context, const FeedbackScreen()),
+                    icon: const Icon(Icons.rate_review_outlined),
+                    label: Text(tr('Feedback or complaint')),
+                  ),
+                ),
+              ],
               if (store.events.isEmpty)
-                const EmptyState(icon: Icons.event_outlined, text: 'No events yet. New events will appear here.'),
-              if (upcoming.isNotEmpty) const SectionTitle('Now and upcoming'),
+                EmptyState(icon: Icons.event_outlined, text: tr('No events yet. New events will appear here.')),
+              if (upcoming.isNotEmpty) SectionTitle(tr('Now and upcoming')),
               for (final e in upcoming) _EventCard(e),
-              if (past.isNotEmpty) const SectionTitle('Past events'),
+              if (past.isNotEmpty) SectionTitle(tr('Past events')),
               for (final e in past) _EventCard(e),
             ],
           ),
@@ -79,16 +92,16 @@ class _EventCard extends StatelessWidget {
                   Text(e.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text([timeFormat.format(e.startsAt), if (e.venue.isNotEmpty) e.venue].join(' · '),
-                      style: const TextStyle(color: Colors.black54)),
+                      style: TextStyle(color: context.muted)),
                   const SizedBox(height: 8),
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    if (e.cancelled) const TagChip('Cancelled', color: signalRed),
+                    if (e.cancelled) TagChip(tr('Cancelled'), color: context.danger),
                     if (e.attended != null)
-                      const TagChip('You attended', color: present, icon: Icons.check)
+                      TagChip(tr('You attended'), color: context.good, icon: Icons.check)
                     else if (!e.isOver && e.coming != null)
-                      TagChip(e.coming! ? 'You are coming' : 'Not coming', color: e.coming! ? present : Colors.black54),
-                    if (isAdmin && e.presentMembers > 0) TagChip('${e.presentMembers + e.presentGuests} present'),
-                    if (isAdmin && !e.isOver && e.comingMembers > 0) TagChip('${e.comingMembers + e.comingGuests} coming'),
+                      TagChip(e.coming! ? tr('You are coming') : tr('Not coming'), color: e.coming! ? context.good : context.muted),
+                    if (isAdmin && e.presentMembers > 0) TagChip(tr('{0} present', [e.presentMembers + e.presentGuests])),
+                    if (isAdmin && !e.isOver && e.comingMembers > 0) TagChip(tr('{0} coming', [e.comingMembers + e.comingGuests])),
                   ]),
                 ]),
               ),
@@ -107,14 +120,14 @@ class _DateBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = faded ? Colors.black45 : navy;
+    final color = faded ? context.faint : context.accent;
     return SizedBox(
       width: 48,
       child: Column(children: [
-        Text(const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.month - 1],
-            style: TextStyle(color: faded ? color : signalRed, fontWeight: FontWeight.w700)),
+        Text(DateFormat('MMM', language.code).format(date),
+            style: TextStyle(color: faded ? color : context.danger, fontWeight: FontWeight.w700)),
         Text('${date.day}', style: TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w700, color: color)),
-        Text('${date.year}', style: const TextStyle(fontSize: 12, color: Colors.black45)),
+        Text('${date.year}', style: TextStyle(fontSize: 12, color: context.faint)),
       ]),
     );
   }
@@ -130,20 +143,20 @@ class EventScreen extends StatelessWidget {
     final e = store.event(eventId);
     final isAdmin = store.me?.isAdmin ?? false;
     if (e == null) {
-      return Scaffold(appBar: AppBar(), body: const EmptyState(icon: Icons.event_busy, text: 'This event is no longer available.'));
+      return Scaffold(appBar: AppBar(), body: EmptyState(icon: Icons.event_busy, text: tr('This event is no longer available.')));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Event'), actions: [
+      appBar: AppBar(title: Text(tr('Event')), actions: [
         if (isAdmin)
-          IconButton(tooltip: 'Edit event', onPressed: () => push(context, EventEditor(event: e)), icon: const Icon(Icons.edit_outlined)),
+          IconButton(tooltip: tr('Edit event'), onPressed: () => push(context, EventEditor(event: e)), icon: const Icon(Icons.edit_outlined)),
       ]),
       body: PageWidth(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [
-          Text(e.name, style: const TextStyle(fontSize: 25, height: 1.2, fontWeight: FontWeight.w700, color: navy)),
+          Text(e.name, style: TextStyle(fontSize: 25, height: 1.2, fontWeight: FontWeight.w700, color: context.accent)),
           const SizedBox(height: 12),
-          if (e.cancelled) const Align(alignment: Alignment.centerLeft, child: TagChip('Cancelled', color: signalRed)),
-          _info(Icons.schedule, '${formatWhen(e.startsAt)} to ${_end(e)}'),
-          if (e.venue.isNotEmpty) _info(Icons.place_outlined, e.venue),
+          if (e.cancelled) Align(alignment: Alignment.centerLeft, child: TagChip(tr('Cancelled'), color: context.danger)),
+          _info(context, Icons.schedule, tr('{0} to {1}', [formatWhen(e.startsAt), _end(e)])),
+          if (e.venue.isNotEmpty) _info(context, Icons.place_outlined, e.venue),
           if (e.lat != null)
             Align(
               alignment: Alignment.centerLeft,
@@ -155,7 +168,7 @@ class EventScreen extends StatelessWidget {
                     },
                     mode: LaunchMode.externalApplication),
                 icon: const Icon(Icons.map_outlined),
-                label: const Text('Open in Google Maps'),
+                label: Text(tr('Open in Google Maps')),
               ),
             ),
           if (e.description.isNotEmpty) ...[
@@ -165,19 +178,19 @@ class EventScreen extends StatelessWidget {
           if (isAdmin) _AdminPanel(e),
           if (store.me?.pending ?? false) ...[
             const SizedBox(height: 20),
-            const Card(
+            Card(
               child: ListTile(
-                leading: Icon(Icons.hourglass_top, color: navy),
-                title: Text('Waiting for approval'),
-                subtitle: Text('Once an admin approves you, you can say if you are coming, mark your attendance and send feedback.'),
+                leading: Icon(Icons.hourglass_top, color: context.accent),
+                title: Text(tr('Waiting for approval')),
+                subtitle: Text(tr('Once an admin approves you, you can say if you are coming, mark your attendance and send feedback.')),
               ),
             ),
           ] else ...[
-            const SectionTitle('Your attendance'),
+            SectionTitle(tr('Your attendance')),
             _MyAttendance(e),
-            if (!e.cancelled && !e.isOver) ...[const SectionTitle('Are you coming?'), _Rsvp(e)],
-            const SectionTitle('Feedback'),
-            FeedbackForm(e.id),
+            if (!e.cancelled && !e.isOver) ...[SectionTitle(tr('Are you coming?')), _Rsvp(e)],
+            SectionTitle(tr('Feedback')),
+            FeedbackForm(eventId: e.id),
           ],
         ]),
       ),
@@ -187,10 +200,10 @@ class EventScreen extends StatelessWidget {
   String _end(Event e) =>
       DateUtils.isSameDay(e.startsAt, e.endsAt) ? timeFormat.format(e.endsAt) : formatWhen(e.endsAt);
 
-  Widget _info(IconData icon, String text) => Padding(
+  Widget _info(BuildContext context, IconData icon, String text) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 20, color: navy),
+          Icon(icon, size: 20, color: context.accent),
           const SizedBox(width: 10),
           Expanded(child: Text(text, style: const TextStyle(fontSize: 16))),
         ]),
@@ -207,8 +220,8 @@ class _MyAttendance extends StatelessWidget {
     if (attended != null) {
       return Card(
         child: ListTile(
-          leading: const Icon(Icons.check_circle, color: present, size: 32),
-          title: const Text('You are marked present'),
+          leading: Icon(Icons.check_circle, color: context.good, size: 32),
+          title: Text(tr('You are marked present')),
           subtitle: Text(attended.label(context.read<Store>().me?.family ?? const [])),
         ),
       );
@@ -217,14 +230,14 @@ class _MyAttendance extends StatelessWidget {
       return FilledButton.icon(
           onPressed: () => push(context, const ScanScreen()),
           icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scan QR at the venue'));
+          label: Text(tr('Scan QR at the venue')));
     }
     return Card(
       child: ListTile(
         leading: const Icon(Icons.info_outline),
         title: Text(event.cancelled || event.isOver
-            ? 'You were not marked present'
-            : 'Scan the QR code at the venue. It opens 2 hours before the event.'),
+            ? tr('You were not marked present')
+            : tr('Scan the QR code at the venue. It opens 2 hours before the event.')),
       ),
     );
   }
@@ -249,9 +262,9 @@ class _RsvpState extends State<_Rsvp> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SegmentedButton<bool>(
               emptySelectionAllowed: true,
-              segments: const [
-                ButtonSegment(value: true, label: Text('Yes, coming')),
-                ButtonSegment(value: false, label: Text('Not coming')),
+              segments: [
+                ButtonSegment(value: true, label: Text(tr('Yes, coming'))),
+                ButtonSegment(value: false, label: Text(tr('Not coming'))),
               ],
               selected: {?_coming},
               onSelectionChanged: (s) => setState(() => _coming = s.firstOrNull),
@@ -261,19 +274,19 @@ class _RsvpState extends State<_Rsvp> {
               PartyEditor(
                   initial: _party,
                   family: context.watch<Store>().me?.family ?? const [],
-                  label: 'Who will come with you?',
+                  label: tr('Who will come with you?'),
                   onChanged: (p) => _party = p),
             ],
             const SizedBox(height: 14),
             ActionButton(
-              label: 'Save my answer',
+              label: tr('Save my answer'),
               onPressed: _coming == null
                   ? null
                   : () async {
                       final store = context.read<Store>();
                       store.putEvent(await store.api
                           .call('PUT', '/events/${widget.event.id}/rsvp', {'coming': _coming, ..._party.toRequest()}));
-                      if (context.mounted) showMessage(context, 'Thank you, your answer is saved');
+                      if (context.mounted) showMessage(context, tr('Thank you, your answer is saved'));
                     },
             ),
           ]),
@@ -289,32 +302,32 @@ class _AdminPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = event;
     Widget row(IconData icon, String title, String subtitle, Widget screen) => ListTile(
-          leading: Icon(icon, color: navy),
+          leading: Icon(icon, color: context.accent),
           title: Text(title),
           subtitle: Text(subtitle),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => push(context, screen),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionTitle('For admins'),
+      SectionTitle(tr('For admins')),
       Card(
         child: Column(children: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Row(children: [
-              _count('Present', e.presentMembers, e.presentGuests),
-              _count('Said they are coming', e.comingMembers, e.comingGuests),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _count(context, tr('Present'), e.presentMembers, e.presentGuests),
+              _count(context, tr('Said they are coming'), e.comingMembers, e.comingGuests, onTap: () => push(context, RsvpScreen(e.id))),
             ]),
           ),
           const Divider(height: 1),
-          row(Icons.how_to_reg_outlined, 'Mark attendance', 'Search members by name or number', AttendanceScreen(e.id)),
-          row(Icons.qr_code_2, 'Show event QR', e.lat == null ? 'Set the location first' : 'Members scan this at the venue',
+          row(Icons.how_to_reg_outlined, tr('Mark attendance'), tr('Search members by name or number'), AttendanceScreen(e.id)),
+          row(Icons.qr_code_2, tr('Show event QR'), e.lat == null ? tr('Set the location first') : tr('Members scan this at the venue'),
               QrScreen(e.id)),
-          row(Icons.campaign_outlined, 'Notify members', 'Send a message about this event', NoticeEditor(event: e)),
-          row(Icons.rate_review_outlined, 'Read feedback', 'Only admins can see this', FeedbackList(e.id)),
+          row(Icons.campaign_outlined, tr('Notify members'), tr('Send a message about this event'), NoticeEditor(event: e)),
+          row(Icons.rate_review_outlined, tr('Read feedback'), tr('Only admins can see this'), FeedbackList(eventId: e.id)),
           ListTile(
-            leading: const Icon(Icons.share_outlined, color: navy),
-            title: const Text('Share on WhatsApp'),
+            leading: Icon(Icons.share_outlined, color: context.accent),
+            title: Text(tr('Share on WhatsApp')),
             onTap: () => shareOnWhatsApp([
               '*${e.name}*',
               formatWhen(e.startsAt),
@@ -328,12 +341,25 @@ class _AdminPanel extends StatelessWidget {
     ]);
   }
 
-  Widget _count(String label, int members, int guests) => Expanded(
-        child: Column(children: [
-          Text('${members + guests}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: navy)),
-          Text(label, textAlign: TextAlign.center),
-          Text('$members members + $guests others', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-        ]),
+  Widget _count(BuildContext context, String label, int members, int guests, {VoidCallback? onTap}) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Column(children: [
+              Text('${members + guests}', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: context.accent)),
+              Text(label, textAlign: TextAlign.center),
+              Text(tr('{0} members + {1} others', [members, guests]), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: context.muted)),
+              if (onTap != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(tr('See who'),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.accent, decoration: TextDecoration.underline)),
+                ),
+            ]),
+          ),
+        ),
       );
 }
 
@@ -399,7 +425,7 @@ class _EventEditorState extends State<EventEditor> {
   Future<void> _useMyLocation() async {
     final p = await findLocation();
     _location.text = '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}';
-    if (mounted) showMessage(context, 'Location set, accurate to about ${p.accuracy.round()} metres');
+    if (mounted) showMessage(context, tr('Location set, accurate to about {0} metres', [p.accuracy.round()]));
   }
 
   (double, double)? _parseLocation() {
@@ -408,7 +434,7 @@ class _EventEditorState extends State<EventEditor> {
     final m = RegExp(r'^\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?$').firstMatch(text);
     final lat = double.tryParse(m?[1] ?? ''), lng = double.tryParse(m?[2] ?? '');
     if (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180) {
-      throw ApiError('Location should be two numbers, like 13.0705, 77.5562');
+      throw ApiError(tr('Location should be two numbers, like 13.0705, 77.5562'));
     }
     return (lat, lng);
   }
@@ -441,7 +467,7 @@ class _EventEditorState extends State<EventEditor> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Delete this event?', 'This cannot be undone.', 'Delete') || !mounted) return;
+    if (!await confirm(context, tr('Delete this event?'), tr('This cannot be undone.'), tr('Delete')) || !mounted) return;
     final store = context.read<Store>();
     await store.api.call('DELETE', '/events/${_old!.id}');
     if (!mounted) return;
@@ -462,7 +488,7 @@ class _EventEditorState extends State<EventEditor> {
         );
     const gap = SizedBox(height: 14);
     return Scaffold(
-      appBar: AppBar(title: Text(_old == null ? 'New event' : 'Edit event')),
+      appBar: AppBar(title: Text(_old == null ? tr('New event') : tr('Edit event'))),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: PageWidth(
@@ -471,19 +497,19 @@ class _EventEditorState extends State<EventEditor> {
                 controller: _name,
                 maxLength: 120,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Event name', hintText: 'Ganesha Habba', counterText: '')),
+                decoration: InputDecoration(labelText: tr('Event name'), hintText: tr('Ganesha Habba'), counterText: '')),
             gap,
-            when('Starts', _start, start: true),
+            when(tr('Starts'), _start, start: true),
             gap,
-            when('Ends', _end, start: false),
+            when(tr('Ends'), _end, start: false),
             gap,
             DropdownButtonFormField<Place?>(
               initialValue: _place,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Venue'),
+              decoration: InputDecoration(labelText: tr('Venue')),
               items: [
                 for (final p in places) DropdownMenuItem(value: p, child: Text(p.name, overflow: TextOverflow.ellipsis)),
-                const DropdownMenuItem(value: null, child: Text('Another place')),
+                DropdownMenuItem(value: null, child: Text(tr('Another place'))),
               ],
               onChanged: (p) => setState(() => _place = p),
             ),
@@ -492,7 +518,7 @@ class _EventEditorState extends State<EventEditor> {
               TextField(
                   controller: _venue,
                   maxLength: 200,
-                  decoration: const InputDecoration(labelText: 'Name of the place', counterText: '')),
+                  decoration: InputDecoration(labelText: tr('Name of the place'), counterText: '')),
               gap,
             ],
             TextField(
@@ -500,46 +526,45 @@ class _EventEditorState extends State<EventEditor> {
                 maxLines: null,
                 minLines: 3,
                 maxLength: 2000,
-                decoration: const InputDecoration(labelText: 'Details (optional)', alignLabelWithHint: true, counterText: '')),
-            const SectionTitle('QR check-in location'),
+                decoration: InputDecoration(labelText: tr('Details (optional)'), alignLabelWithHint: true, counterText: '')),
+            SectionTitle(tr('QR check-in location')),
             if (_place != null)
-              const Text('Members can check in by QR only near the hall. Its location is already set.')
+              Text(tr('Members can check in by QR only near the hall. Its location is already set.'))
             else ...[
-              const Text('Members can check in by QR only near this place. Stand at the venue and use your location, or copy '
-                  'the two numbers from Google Maps.'),
+              Text(tr('Members can check in by QR only near this place. Stand at the venue and use your location, or copy the two numbers from Google Maps.')),
               gap,
               TextField(
                   controller: _location,
-                  decoration: const InputDecoration(labelText: 'Latitude, longitude', hintText: '13.0705, 77.5562')),
+                  decoration: InputDecoration(labelText: tr('Latitude, longitude'), hintText: '13.0705, 77.5562')),
               const SizedBox(height: 10),
-              ActionButton(label: 'Use my location now', icon: Icons.my_location, outlined: true, onPressed: _useMyLocation),
+              ActionButton(label: tr('Use my location now'), icon: Icons.my_location, outlined: true, onPressed: _useMyLocation),
             ],
             gap,
             DropdownButtonFormField<int>(
               initialValue: _radius,
-              decoration: const InputDecoration(labelText: 'Allowed distance from this place'),
+              decoration: InputDecoration(labelText: tr('Allowed distance from this place')),
               items: [
                 for (final m in {50, 100, 150, 200, _radius}.toList()..sort())
-                  DropdownMenuItem(value: m, child: Text('$m metres')),
+                  DropdownMenuItem(value: m, child: Text(tr('{0} metres', [m]))),
               ],
               onChanged: (v) => _radius = v ?? _radius,
             ),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Remind members automatically'),
-              subtitle: const Text('One day before, and on the morning of the event'),
+              title: Text(tr('Remind members automatically')),
+              subtitle: Text(tr('One day before, and on the morning of the event')),
               value: _remind,
               onChanged: (v) => setState(() => _remind = v),
             ),
             gap,
-            ActionButton(label: _old == null ? 'Create event' : 'Save changes', onPressed: _save),
+            ActionButton(label: _old == null ? tr('Create event') : tr('Save changes'), onPressed: _save),
             if (_old != null) ...[
               gap,
               ActionButton(
-                label: _old.cancelled ? 'Event is happening again' : 'Cancel this event',
+                label: _old.cancelled ? tr('Event is happening again') : tr('Cancel this event'),
                 outlined: true,
-                color: _old.cancelled ? null : signalRed,
+                color: _old.cancelled ? null : context.danger,
                 onPressed: () => _save(cancelled: !_old.cancelled),
               ),
               TextButton(
@@ -550,7 +575,7 @@ class _EventEditorState extends State<EventEditor> {
                     if (context.mounted) showMessage(context, e.message);
                   }
                 },
-                child: const Text('Delete event', style: TextStyle(color: signalRed)),
+                child: Text(tr('Delete event'), style: TextStyle(color: context.danger)),
               ),
             ],
           ]),
@@ -563,17 +588,17 @@ class _EventEditorState extends State<EventEditor> {
 /// Finds where this phone is, or throws an [ApiError] that says what to do.
 Future<Position> findLocation() async {
   try {
-    if (!await Geolocator.isLocationServiceEnabled()) throw ApiError('Turn on location on your phone and try again');
+    if (!await Geolocator.isLocationServiceEnabled()) throw ApiError(tr('Turn on location on your phone and try again'));
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      throw ApiError('Location is not allowed. Allow it for this app in your phone settings, then try again.');
+      throw ApiError(tr('Location is not allowed. Allow it for this app in your phone settings, then try again.'));
     }
     return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 25)));
   } on ApiError {
     rethrow;
   } catch (_) {
-    throw ApiError('Could not find your location. Step outside or near a window and try again.');
+    throw ApiError(tr('Could not find your location. Step outside or near a window and try again.'));
   }
 }

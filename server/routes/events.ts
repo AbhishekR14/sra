@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db, one, rows } from '../db.js';
 import { type App, type Me, adminOnly, body, fail, idParam, isAdmin, log, signedIn } from '../http.js';
 import * as rules from '../rules.js';
+import { listFeedback, saveFeedback } from './feedback.js';
 import { limit, newToken, safeEqual } from '../security.js';
 
 const eventInput = z.object({
@@ -178,19 +179,9 @@ export const events = new Hono<App>()
   })
 
   .post('/events/:id/feedback', async (c) => {
-    const me = c.get('me');
-    await limit(`feedback:${me.id}`, 20, 60);
-    const input = await body(c, z.object({
-      kind: z.enum(['feedback', 'complaint']),
-      message: z.string().trim().min(3, 'Please write a little more').max(2000, 'Message is too long'),
-    }));
-    const e = await show(me, idParam(c));
-    await db().query('insert into feedback (event_id, member_id, kind, message) values ($1, $2, $3, $4)',
-      [e.id, me.id, input.kind, input.message]);
+    const e = await show(c.get('me'), idParam(c));
+    await saveFeedback(c, e.id);
     return c.json({ ok: true });
   })
 
-  .get('/events/:id/feedback', adminOnly, async (c) => c.json(await rows(
-    `select f.id, f.kind, f.message, f.created_at, f.member_id, m.name, m.phone, m.photo_version
-     from feedback f join members m on m.id = f.member_id where f.event_id = $1 order by f.created_at desc`,
-    [idParam(c)])));
+  .get('/events/:id/feedback', adminOnly, async (c) => c.json(await listFeedback(idParam(c))));

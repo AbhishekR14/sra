@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../api.dart';
 import '../config.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../push.dart';
 import '../store.dart';
@@ -43,10 +45,10 @@ class ProfileTab extends StatelessWidget {
                   Text(formatPhone(me.phone), style: const TextStyle(fontSize: 16)),
                   const SizedBox(height: 8),
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    if (me.tag != null) TagChip(me.tag!),
+                    if (me.tag != null) TagChip(tr(me.tag!)),
                     if (me.isAdmin) TagChip(roleLabel(me.role), icon: Icons.shield_outlined),
-                    if (me.pending) const TagChip('Waiting for approval', icon: Icons.hourglass_top, color: Color(0xFF9A5B00)),
-                    if (me.requestedTag != null) TagChip('${me.requestedTag} (waiting for approval)', color: const Color(0xFF9A5B00)),
+                    if (me.pending) TagChip(tr('Waiting for approval'), icon: Icons.hourglass_top, color: context.caution),
+                    if (me.requestedTag != null) TagChip(tr('{0} (waiting for approval)', [tr(me.requestedTag!)]), color: context.caution),
                   ]),
                 ]),
               ),
@@ -58,67 +60,67 @@ class ProfileTab extends StatelessWidget {
           child: Column(children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Change photo'),
+              title: Text(tr('Change photo')),
               onTap: () async {
                 final photo = await pickPhoto(context);
                 if (photo != null && context.mounted) {
-                  await _update(context, {'photo': photoData(photo)}, 'Photo updated');
+                  await _update(context, {'photo': photoData(photo)}, tr('Photo updated'));
                 }
               },
             ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: const Text('Change name'),
+              title: Text(tr('Change name')),
               onTap: () async {
-                final name = await askText(context, title: 'Your name', initial: me.name);
-                if (name != null && context.mounted) await _update(context, {'name': name}, 'Name updated');
+                final name = await askText(context, title: tr('Your name'), initial: me.name);
+                if (name != null && context.mounted) await _update(context, {'name': name}, tr('Name updated'));
               },
             ),
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('Request a tag'),
-              subtitle: const Text('For example President. An admin must approve it.'),
+              title: Text(tr('Request a tag')),
+              subtitle: Text(tr('For example President. An admin must approve it.')),
               onTap: () async {
-                final tag = await askTag(context, title: 'Request a tag', current: me.requestedTag ?? me.tag);
+                final tag = await askTag(context, title: tr('Request a tag'), current: me.requestedTag ?? me.tag);
                 if (tag != null && context.mounted) {
-                  await _update(context, {'requestedTag': tag}, tag.isEmpty ? 'Request removed' : 'Sent to the admins for approval');
+                  await _update(context, {'requestedTag': tag}, tag.isEmpty ? tr('Request removed') : tr('Sent to the admins for approval'));
                 }
               },
             ),
             ListTile(
               leading: const Icon(Icons.lock_outline),
-              title: const Text('Change PIN'),
+              title: Text(tr('Change PIN')),
               onTap: () => push(context, const ChangePinScreen()),
             ),
             ListTile(
               leading: const Icon(Icons.share_outlined),
-              title: const Text('Invite members on WhatsApp'),
-              onTap: () => shareOnWhatsApp('Join the $associationName app.\n\n'
-                  '${store.apkUrl == null ? '' : 'Android app: ${store.apkUrl}\n'}Website: $siteUrl\n\n'
-                  'Register with your name and mobile number. An admin will approve you.'),
+              title: Text(tr('Invite members on WhatsApp')),
+              onTap: () => shareOnWhatsApp(inviteText(store.apkUrl)),
             ),
             if (me.isAdmin)
               ListTile(
                 leading: const Icon(Icons.history),
-                title: const Text('Admin activity'),
-                subtitle: const Text('Who changed what'),
+                title: Text(tr('Admin activity')),
+                subtitle: Text(tr('Who changed what')),
                 onTap: () => push(context, const ActivityScreen()),
               ),
             ListTile(
-              leading: const Icon(Icons.logout, color: signalRed),
-              title: const Text('Log out'),
+              leading: Icon(Icons.logout, color: context.danger),
+              title: Text(tr('Log out')),
               onTap: () async {
-                if (await confirm(context, 'Log out?', 'You will need your PIN to log in again.', 'Log out')) {
+                if (await confirm(context, tr('Log out?'), tr('You will need your PIN to log in again.'), tr('Log out'))) {
                   await store.logout(Push.token);
                 }
               },
             ),
           ]),
         ),
-        SectionTitle('Family members (${me.currentFamily.length})'),
+        SectionTitle(tr('Settings')),
+        const _Settings(),
+        SectionTitle(tr('Family members ({0})', [me.currentFamily.length])),
         FamilyCard(family: me.currentFamily),
-        if (!me.pending) SectionTitle('Events you attended (${attended.length})'),
-        if (attended.isEmpty && !me.pending) const EmptyState(icon: Icons.event_available_outlined, text: 'Events you attend will be listed here.'),
+        if (!me.pending) SectionTitle(tr('Events you attended ({0})', [attended.length])),
+        if (attended.isEmpty && !me.pending) EmptyState(icon: Icons.event_available_outlined, text: tr('Events you attend will be listed here.')),
         if (attended.isNotEmpty)
           Card(
             child: Column(children: [
@@ -135,6 +137,64 @@ class ProfileTab extends StatelessWidget {
   }
 }
 
+String inviteText(String? apkUrl) => [
+      'Join the $associationName app.',
+      'Website: $siteUrl',
+      if (apkUrl != null) 'Android app: $apkUrl',
+      'Register with your name and mobile number. An admin will approve you.',
+    ].join('\n\n');
+
+class _Settings extends StatelessWidget {
+  const _Settings();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<Store>();
+    return Card(
+      child: Column(children: [
+        ListTile(
+          leading: Icon(Icons.translate),
+          title: Text(tr('Language')),
+          subtitle: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(padding: EdgeInsets.only(top: 6), child: LanguagePicker()),
+          ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.dark_mode_outlined),
+          title: Text(tr('Dark mode')),
+          value: store.dark,
+          onChanged: store.setDark,
+        ),
+        if (kIsWeb && !store.me!.pending)
+          ValueListenableBuilder(
+            valueListenable: Push.browser,
+            builder: (context, state, _) => SwitchListTile(
+              secondary: const Icon(Icons.notifications_outlined),
+              title: Text(tr('Notifications in this browser')),
+              subtitle: switch (state) {
+                BrowserPush.unavailable => Text(tr('This browser does not support notifications.')),
+                BrowserPush.needsInstall => Text(tr(iphoneHint)),
+                BrowserPush.blocked => Text(tr('Blocked. Allow notifications for this website in your browser settings.')),
+                BrowserPush.off || BrowserPush.on => null,
+              },
+              value: state == BrowserPush.on,
+              onChanged: state != BrowserPush.on && state != BrowserPush.off
+                  ? null
+                  : (on) async {
+                      try {
+                        await (on ? Push.turnOnBrowser(store) : Push.turnOffBrowser(store));
+                      } on ApiError catch (e) {
+                        if (context.mounted) showMessage(context, e.message);
+                      }
+                    },
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
 /// Shown right after registering.
 class CompleteProfileScreen extends StatelessWidget {
   const CompleteProfileScreen({super.key});
@@ -145,7 +205,7 @@ class CompleteProfileScreen extends StatelessWidget {
     final me = store.me;
     if (me == null) return const SizedBox();
     return Scaffold(
-      appBar: AppBar(title: const Text('Complete your profile')),
+      appBar: AppBar(title: Text(tr('Complete your profile'))),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: PageWidth(
@@ -157,13 +217,13 @@ class CompleteProfileScreen extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
                 me.photoVersion == 0
-                    ? (me.pending ? 'Add your photo, so the admins can recognise and approve you.' : 'Add your photo, so members can recognise you.')
-                    : 'Looks good!',
+                    ? (me.pending ? tr('Add your photo, so the admins can recognise and approve you.') : tr('Add your photo, so members can recognise you.'))
+                    : tr('Looks good!'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 16)),
             const SizedBox(height: 14),
             ActionButton(
-              label: me.photoVersion == 0 ? 'Add photo' : 'Change photo',
+              label: me.photoVersion == 0 ? tr('Add photo') : tr('Change photo'),
               icon: Icons.add_a_photo_outlined,
               outlined: me.photoVersion != 0,
               onPressed: () async {
@@ -171,14 +231,14 @@ class CompleteProfileScreen extends StatelessWidget {
                 if (photo != null) await store.updateMe({'photo': photoData(photo)});
               },
             ),
-            const SectionTitle('Family members'),
-            const Text('Add the people who usually come to events with you. You can also do this later in your profile.'),
+            SectionTitle(tr('Family members')),
+            Text(tr('Add the people who usually come to events with you. You can also do this later in your profile.')),
             const SizedBox(height: 10),
             FamilyCard(family: me.currentFamily),
             const SizedBox(height: 24),
             me.photoVersion == 0
-                ? TextButton(onPressed: store.profileCompleted, child: const Text('Skip for now'))
-                : FilledButton(onPressed: store.profileCompleted, child: const Text('Continue')),
+                ? TextButton(onPressed: store.profileCompleted, child: Text(tr('Skip for now')))
+                : FilledButton(onPressed: store.profileCompleted, child: Text(tr('Continue'))),
           ]),
         ),
       ),
@@ -201,7 +261,7 @@ class FamilyCard extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(f == null ? 'Add family member' : 'Family member'),
+        title: Text(f == null ? tr('Add family member') : tr('Family member')),
         content: SizedBox(
           width: 360,
           child: SingleChildScrollView(
@@ -212,27 +272,27 @@ class FamilyCard extends StatelessWidget {
                   autofocus: f == null,
                   maxLength: 80,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name', counterText: '')),
+                  decoration: InputDecoration(labelText: tr('Name'), counterText: '')),
               const SizedBox(height: 14),
               TextField(
                   controller: relation,
                   maxLength: 40,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Relation (optional)', counterText: '')),
+                  decoration: InputDecoration(labelText: tr('Relation (optional)'), counterText: '')),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final r in _relations) ActionChip(label: Text(r), onPressed: () => relation.text = r),
+                for (final r in _relations) ActionChip(label: Text(tr(r)), onPressed: () => relation.text = r),
               ]),
               const SizedBox(height: 16),
               ActionButton(
-                label: 'Save',
+                label: tr('Save'),
                 onPressed: () async {
-                  if (name.text.trim().length < 2) throw ApiError('Enter a name');
+                  if (name.text.trim().length < 2) throw ApiError(tr('Enter a name'));
                   await store.saveFamily(owner: owner, id: f?.id, name: name.text, relation: relation.text);
                   if (dialog.mounted) Navigator.pop(dialog);
                 },
               ),
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('Cancel'))),
             ]),
           ),
         ),
@@ -242,7 +302,7 @@ class FamilyCard extends StatelessWidget {
 
   Future<void> _remove(BuildContext context, FamilyMember f) async {
     final store = context.read<Store>();
-    if (!await confirm(context, 'Remove ${f.name}?', 'Past attendance is kept.', 'Remove')) return;
+    if (!await confirm(context, tr('Remove {0}?', [f.name]), tr('Past attendance is kept.'), tr('Remove'))) return;
     try {
       await store.removeFamily(f.id);
     } on ApiError catch (e) {
@@ -257,13 +317,13 @@ class FamilyCard extends StatelessWidget {
             ListTile(
               leading: Avatar(name: f.name, radius: 18),
               title: Text(f.name, style: const TextStyle(fontSize: 17)),
-              subtitle: f.relation == null ? null : Text(f.relation!),
+              subtitle: f.relation == null ? null : Text(tr(f.relation!)),
               onTap: () => _edit(context, f),
-              trailing: IconButton(tooltip: 'Remove ${f.name}', onPressed: () => _remove(context, f), icon: const Icon(Icons.close)),
+              trailing: IconButton(tooltip: tr('Remove {0}', [f.name]), onPressed: () => _remove(context, f), icon: const Icon(Icons.close)),
             ),
           ListTile(
-            leading: const Icon(Icons.person_add_alt, color: navy),
-            title: const Text('Add family member'),
+            leading: Icon(Icons.person_add_alt, color: context.accent),
+            title: Text(tr('Add family member')),
             onTap: () => _edit(context),
           ),
         ]),
@@ -278,8 +338,8 @@ Future<String?> askText(BuildContext context, {required String title, String? in
       title: Text(title),
       content: TextField(controller: text, autofocus: true, maxLength: 80, keyboardType: keyboard, textCapitalization: TextCapitalization.words),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, text.text.trim()), child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: () => Navigator.pop(context, text.text.trim()), child: Text(tr('Save'))),
       ],
     ),
   );
@@ -290,7 +350,7 @@ class ActivityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Admin activity')),
+        appBar: AppBar(title: Text(tr('Admin activity'))),
         body: PageWidth(
           child: Loader<List>(
             load: (api) async => await api.get('/activity') as List,
@@ -298,7 +358,7 @@ class ActivityScreen extends StatelessWidget {
               itemCount: items.length,
               itemBuilder: (context, i) => ListTile(
                 title: Text(items[i]['action']),
-                subtitle: Text('${items[i]['actor'] ?? 'Unknown'} · ${formatWhen(DateTime.parse(items[i]['created_at']).toLocal())}'),
+                subtitle: Text('${items[i]['actor'] ?? tr('Unknown')} · ${formatWhen(DateTime.parse(items[i]['created_at']).toLocal())}'),
               ),
             ),
           ),

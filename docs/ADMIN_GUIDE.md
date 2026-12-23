@@ -18,14 +18,33 @@ If someone registers with a number you already added, approving them joins the t
 
 Several admins can mark at once. Without internet, marks are saved on the phone and sent later. Keep the app open until the "No internet" message goes away.
 
+## Who is coming
+
+Open the event and tap **Said they are coming** to see who answered, and the family and guests each member will bring.
+
+## Notifications
+
+- **Website:** each person presses **Turn on** once, in the message on the first page or in **Profile > Settings**. Chrome, Edge and Firefox work directly. On an iPhone, the website must first be added to the home screen from Safari.
+- **Android app:** needs the Firebase step in the setup guide.
+- All admins are told when someone new registers.
+
+## Feedback and complaints
+
+Members can write about an event on its page, or about anything else with the **Feedback or complaint** button on the first page. Admins read everything from that same button. Only admins can see it.
+
+## Language and dark mode
+
+Everyone can choose English, Hindi or Kannada, and dark mode, in **Profile > Settings**. It changes only their own phone or browser. What people type, notifications, the activity list, reports and posters are not translated.
+
 ## Family members
 
 Members add their family in **Profile**, then tick who came at each event. Admins can also add family from a member's page.
 
 ## Tags and admin rights
 
-- A **tag** such as President or Treasurer is only a label. Members can request one and any admin can approve it.
+- A **tag** such as President or Treasurer is only a label. Only a main admin can set or change one directly. Members can also request one, and any admin can approve that request, except their own.
 - **Admin rights** are separate, and only a main admin can give them: open the member and choose **Admin rights**. The person must have registered first.
+- A new **main admin** needs two main admins: one proposes, and another approves it under **Members**. Only when there is a single main admin does the change happen at once.
 - Keep at least two main admins, in case one loses their phone.
 
 ## Forgotten PIN

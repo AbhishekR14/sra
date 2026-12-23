@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config.dart';
 import '../export.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -46,7 +47,7 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(title: const Text('Scan event QR')),
+        appBar: AppBar(title: Text(tr('Scan event QR'))),
         body: Stack(children: [
           MobileScanner(
             controller: _camera,
@@ -56,8 +57,8 @@ class _ScanScreenState extends State<ScanScreen> {
                 padding: const EdgeInsets.all(32),
                 child: Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'The camera is not allowed. Allow it for this app in your phone settings, then come back.'
-                      : 'The camera could not be opened. You can also ask an admin to mark you present.',
+                      ? tr('The camera is not allowed. Allow it for this app in your phone settings, then come back.')
+                      : tr('The camera could not be opened. You can also ask an admin to mark you present.'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 16),
                 ),
@@ -71,7 +72,7 @@ class _ScanScreenState extends State<ScanScreen> {
               color: Colors.black87,
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
               child: Text(
-                _wrongCode ? 'That is not an event QR code. Point at the QR shown at the venue.' : 'Point your camera at the QR code shown at the venue.',
+                _wrongCode ? tr('That is not an event QR code. Point at the QR shown at the venue.') : tr('Point your camera at the QR code shown at the venue.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
@@ -118,15 +119,15 @@ class _CheckinScreenState extends State<CheckinScreen> {
   Widget build(BuildContext context) {
     final e = context.watch<Store>().event(widget.eventId);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mark my attendance')),
+      appBar: AppBar(title: Text(tr('Mark my attendance'))),
       body: e == null
-          ? const EmptyState(icon: Icons.event, text: 'Looking for this event. If it does not appear, check your internet.')
+          ? EmptyState(icon: Icons.event, text: tr('Looking for this event. If it does not appear, check your internet.'))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: PageWidth(
                 width: 480,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text(e.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: navy)),
+                  Text(e.name, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: context.accent)),
                   Text(formatWhen(e.startsAt), style: const TextStyle(fontSize: 16)),
                   const SizedBox(height: 24),
                   if (_done) ..._success(e) else ..._form(e),
@@ -140,30 +141,30 @@ class _CheckinScreenState extends State<CheckinScreen> {
     final initial = e.attended ?? (e.coming == true ? e.rsvp! : const Party());
     return [
       if (e.attended != null) ...[
-        const Text('You are already marked present. You can still correct the number of people.'),
+        Text(tr('You are already marked present. You can still correct the number of people.')),
         const SizedBox(height: 14),
       ],
       PartyEditor(
           initial: initial,
           family: context.watch<Store>().me?.family ?? const [],
-          label: 'Who came with you?',
+          label: tr('Who came with you?'),
           onChanged: (p) => _party = p),
       const SizedBox(height: 24),
-      ActionButton(label: 'I am here', icon: Icons.where_to_vote_outlined, onPressed: () => _checkIn(_party ?? initial)),
+      ActionButton(label: tr('I am here'), icon: Icons.where_to_vote_outlined, onPressed: () => _checkIn(_party ?? initial)),
       const SizedBox(height: 12),
-      const Text('Your location is checked once to confirm you are at the venue. It is not saved.',
-          textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+      Text(tr('Your location is checked once to confirm you are at the venue. It is not saved.'),
+          textAlign: TextAlign.center, style: TextStyle(color: context.muted)),
     ];
   }
 
   List<Widget> _success(Event e) => [
-        const Icon(Icons.check_circle, color: present, size: 88),
+        Icon(Icons.check_circle, color: context.good, size: 88),
         const SizedBox(height: 12),
-        const Text('You are marked present',
+        Text(tr('You are marked present'),
             textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         Text(e.attended?.label(context.read<Store>().me?.family ?? const []) ?? '', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
         const SizedBox(height: 24),
-        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+        FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
       ];
 }
 
@@ -179,12 +180,12 @@ class QrScreen extends StatelessWidget {
     final e = context.watch<Store>().event(eventId);
     if (e == null || e.checkinCode == null) return Scaffold(appBar: AppBar());
     return Scaffold(
-      appBar: AppBar(title: const Text('Event QR')),
+      appBar: AppBar(title: Text(tr('Event QR'))),
       body: e.lat == null
           ? EmptyState(
               icon: Icons.wrong_location_outlined,
-              text: 'Set the event location first, so that members can check in only at the venue.',
-              action: FilledButton(onPressed: () => push(context, EventEditor(event: e)), child: const Text('Set location')))
+              text: tr('Set the event location first, so that members can check in only at the venue.'),
+              action: FilledButton(onPressed: () => push(context, EventEditor(event: e)), child: Text(tr('Set location'))))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: PageWidth(
@@ -192,17 +193,16 @@ class QrScreen extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(e.name,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: navy)),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: context.accent)),
                   const SizedBox(height: 16),
-                  Card(child: Padding(padding: const EdgeInsets.all(20), child: QrImageView(data: checkinLink(e)))),
+                  Card(child: Padding(padding: const EdgeInsets.all(20), child: QrImageView(data: checkinLink(e), backgroundColor: Colors.white))),
                   const SizedBox(height: 16),
                   Text(
-                      'Members scan this in the app, or with the phone camera to use the website. It works from 2 hours before '
-                      'the event until 1 hour after, within ${e.radius} metres of the venue.',
+                      tr('Members scan this in the app, or with the phone camera to use the website. It works from 2 hours before the event until 1 hour after, within {0} metres of the venue.', [e.radius]),
                       textAlign: TextAlign.center),
                   const SizedBox(height: 20),
                   ActionButton(
-                    label: 'Save poster to print',
+                    label: tr('Save poster to print'),
                     icon: Icons.print_outlined,
                     outlined: true,
                     onPressed: () async {

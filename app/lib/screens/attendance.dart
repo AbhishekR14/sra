@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -44,7 +45,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   void _mark(Member m, Party party) {
     _store.mark(widget.eventId, m.id, party);
-    showMessage(context, '${m.name} is marked present');
+    showMessage(context, tr('{0} is marked present', [m.name]));
     // Ready for the next person.
     _search.clear();
     setState(() {});
@@ -71,14 +72,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ),
           ]),
           const SizedBox(height: 16),
-          PartyEditor(initial: party, family: m.family, label: 'Who came along?', onChanged: (p) => party = p),
+          PartyEditor(initial: party, family: m.family, label: tr('Who came along?'), onChanged: (p) => party = p),
           const SizedBox(height: 20),
           FilledButton(
-              onPressed: () => Navigator.pop(context, party), child: Text(marked == null ? 'Mark present' : 'Save')),
+              onPressed: () => Navigator.pop(context, party), child: Text(marked == null ? tr('Mark present') : tr('Save'))),
           if (marked != null)
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Remove attendance', style: TextStyle(color: signalRed))),
+                child: Text(tr('Remove attendance'), style: TextStyle(color: context.danger))),
         ]),
       ),
     );
@@ -104,8 +105,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       appBar: AppBar(
         toolbarHeight: 64,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(store.event(widget.eventId)?.name ?? 'Attendance'),
-          Text('${marked.length + guests} present: ${marked.length} members + $guests others',
+          Text(store.event(widget.eventId)?.name ?? tr('Attendance')),
+          Text(tr('{0} present: {1} members + {2} others', [marked.length + guests, marked.length, guests]),
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400)),
         ]),
       ),
@@ -114,10 +115,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           if (store.waitingToSend > 0 && store.offline)
             InfoBar(
                 icon: Icons.cloud_off,
-                color: const Color(0xFF9A5B00),
-                text: 'No internet. ${store.waitingToSend} saved on this phone, will be sent later.')
+                color: context.caution,
+                text: tr('No internet. {0} saved on this phone, will be sent later.', [store.waitingToSend]))
           else if (store.warning != null)
-            InfoBar(icon: Icons.warning_amber, color: signalRed, text: store.warning!, action: 'OK', onAction: store.clearWarning),
+            InfoBar(icon: Icons.warning_amber, color: context.danger, text: store.warning!, action: tr('OK'), onAction: store.clearWarning),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: TextField(
@@ -127,12 +128,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               style: const TextStyle(fontSize: 18),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Type a name or phone number',
+                hintText: tr('Type a name or phone number'),
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Clear',
+                        tooltip: tr('Clear'),
                         onPressed: () => setState(_search.clear),
                         icon: const Icon(Icons.close)),
               ),
@@ -145,9 +146,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               child: SegmentedButton<_Show>(
                 showSelectedIcon: false,
                 segments: [
-                  const ButtonSegment(value: _Show.all, label: Text('All')),
-                  ButtonSegment(value: _Show.present, label: Text('Present ${marked.length}')),
-                  ButtonSegment(value: _Show.coming, label: Text('Coming ${rsvps.length}')),
+                  ButtonSegment(value: _Show.all, label: Text(tr('All'))),
+                  ButtonSegment(value: _Show.present, label: Text(tr('Present {0}', [marked.length]))),
+                  ButtonSegment(value: _Show.coming, label: Text(tr('Coming {0}', [rsvps.length]))),
                 ],
                 selected: {_show},
                 onSelectionChanged: (s) => setState(() => _show = s.first),
@@ -160,7 +161,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ? SingleChildScrollView(
                     child: EmptyState(
                         icon: Icons.person_search,
-                        text: _search.text.isEmpty ? 'Nobody here yet.' : 'No member matches "${_search.text}".'))
+                        text: _search.text.isEmpty ? tr('Nobody here yet.') : tr('No member matches "{0}".', [_search.text])))
                 : ListView.builder(
                     itemCount: found.length,
                     itemBuilder: (context, i) {
@@ -172,14 +173,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         title: Text(m.name, style: const TextStyle(fontSize: 17)),
                         subtitle: Text([
                           formatPhone(m.phone),
-                          if (mark != null) mark.label(m.family) else if (rsvp != null) 'Said coming ${rsvp.guests > 0 ? '+${rsvp.guests}' : ''}',
+                          if (mark != null) mark.label(m.family) else if (rsvp != null) rsvp.guests > 0 ? tr('Said coming +{0}', [rsvp.guests]) : tr('Said coming'),
                         ].join(' · ')),
                         trailing: mark != null
-                            ? const Icon(Icons.check_circle, color: present, size: 32, semanticLabel: 'Present')
+                            ? Icon(Icons.check_circle, color: context.good, size: 32, semanticLabel: tr('Present'))
                             : FilledButton.tonal(
                                 style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
                                 onPressed: () => _mark(m, rsvp ?? const Party()),
-                                child: const Text('Mark')),
+                                child: Text(tr('Mark'))),
                         onTap: () => _details(m, mark, rsvp),
                       );
                     },

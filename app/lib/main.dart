@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'config.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'push.dart';
 import 'screens/auth.dart';
@@ -19,17 +21,55 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting();
   final store = Store(await SharedPreferences.getInstance(), Api());
   runApp(ChangeNotifierProvider.value(value: store, child: const SraApp()));
 }
 
-class SraApp extends StatelessWidget {
+class SraApp extends StatefulWidget {
   const SraApp({super.key});
+
+  @override
+  State<SraApp> createState() => _SraAppState();
+}
+
+class _SraAppState extends State<SraApp> {
+  late final Store _store = context.read<Store>();
+  Language _shown = language;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_languageChanged);
+  }
+
+  /// Redraws every open page in the new language, without closing any of them.
+  void _languageChanged() {
+    if (_shown == language) return;
+    _shown = language;
+    void redraw(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(redraw);
+    }
+
+    redraw(context as Element);
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_languageChanged);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: shortName,
-        theme: buildTheme(),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: context.select((Store s) => s.dark) ? ThemeMode.dark : ThemeMode.light,
+        locale: Locale(language.code),
+        supportedLocales: [for (final l in Language.values) Locale(l.code)],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         // The address is read once in _Root; it is not used for moving around the app.
         onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const _Root()),
@@ -51,6 +91,9 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// Set when the website was opened by scanning an event's QR code with the camera.
   ({String eventId, String code})? _checkin = kIsWeb ? parseCheckin(Uri.base.fragment) : null;
 
+  /// Set when the website was opened from a notification.
+  String? _eventLink = kIsWeb ? parseEventLink(Uri.base.fragment) : null;
+
   @override
   void initState() {
     super.initState();
@@ -64,14 +107,14 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     unawaited(_store.refresh());
     await Push.start(
       onReceive: () => _store.refresh(),
-      onOpen: (eventId) async {
-        await _store.refresh();
-        if (mounted && eventId != null && _store.event(eventId) != null) {
-          unawaited(push(context, EventScreen(eventId)));
-        }
-      },
+      onOpen: _openEvent,
     );
     _sessionChanged();
+  }
+
+  Future<void> _openEvent(String? id) async {
+    await _store.refresh();
+    if (mounted && id != null && _store.event(id) != null) unawaited(push(context, EventScreen(id)));
   }
 
   Future<void> push(BuildContext context, Widget screen) =>
@@ -88,6 +131,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     }
     if (_store.me!.pending) return; // Runs again, as a member, once approved.
     unawaited(Push.register(_store));
+    if (_eventLink case final id?) {
+      _eventLink = null;
+      unawaited(_openEvent(id));
+    }
     final link = _checkin;
     if (link != null) {
       _checkin = null;

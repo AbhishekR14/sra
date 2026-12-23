@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../api.dart';
 import '../export.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -32,7 +33,7 @@ class _ReportsTabState extends State<ReportsTab> {
       });
 
   Future<void> _load() async {
-    if (_to.isBefore(_from)) throw ApiError('The "To" month is before the "From" month');
+    if (_to.isBefore(_from)) throw ApiError(tr('The "To" month is before the "From" month'));
     final format = DateFormat('yyyy-MM');
     final from = _from, to = _to;
     final json = await context.read<Store>().api.get('/report?from=${format.format(from)}&to=${format.format(to)}');
@@ -50,7 +51,7 @@ class _ReportsTabState extends State<ReportsTab> {
           initialValue: value.month,
           isExpanded: true,
           decoration: const InputDecoration(isDense: true),
-          items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(DateFormat.MMMM().format(DateTime(2000, m))))],
+          items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(DateFormat.MMMM(language.code).format(DateTime(2000, m))))],
           onChanged: (m) => onChanged(DateTime(value.year, m!)),
         ),
       ),
@@ -79,25 +80,30 @@ class _ReportsTabState extends State<ReportsTab> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _monthPicker('From', _from, (d) => _setRange(d, _to)),
+              _monthPicker(tr('From'), _from, (d) => _setRange(d, _to)),
               const SizedBox(height: 10),
-              _monthPicker('To', _to, (d) => _setRange(_from, d)),
+              _monthPicker(tr('To'), _to, (d) => _setRange(_from, d)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, children: [
-                ActionChip(label: const Text('This year'), onPressed: () => _setRange(DateTime(now.year), DateTime(now.year, now.month))),
+                ActionChip(label: Text(tr('This year')), onPressed: () => _setRange(DateTime(now.year), DateTime(now.year, now.month))),
                 ActionChip(label: Text('${now.year - 1}'), onPressed: () => _setRange(DateTime(now.year - 1), DateTime(now.year - 1, 12))),
               ]),
               const SizedBox(height: 10),
-              ActionButton(label: 'Show report', onPressed: _load),
+              ActionButton(label: tr('Show report'), onPressed: _load),
             ]),
           ),
         ),
         if (r != null && r.events.isEmpty)
-          EmptyState(icon: Icons.event_busy, text: 'No events took place in ${r.period}.')
+          EmptyState(icon: Icons.event_busy, text: tr('No events took place in {0}.', [_period(r)]))
         else if (r != null)
           ..._results(r),
       ]),
     );
+  }
+
+  String _period(Report r) {
+    final month = DateFormat('MMM y', language.code);
+    return r.from == r.to ? month.format(r.from) : tr('{0} to {1}', [month.format(r.from), month.format(r.to)]);
   }
 
   Widget _choice(bool value, String off, String on, ValueChanged<bool> onChanged) => SizedBox(
@@ -119,23 +125,23 @@ class _ReportsTabState extends State<ReportsTab> {
       ..sort((a, b) => b.count != a.count ? b.count - a.count : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     Widget number(String value, String label) => Expanded(
           child: Column(children: [
-            Text(value, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: navy)),
-            Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+            Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: context.accent)),
+            Text(label, textAlign: TextAlign.center, style: TextStyle(color: context.muted)),
           ]),
         );
     return [
-      SectionTitle(r.period),
-      _choice(_everyone, 'Members only', 'With family and guests', (v) => _everyone = v),
+      SectionTitle(_period(r)),
+      _choice(_everyone, tr('Members only'), tr('With family and guests'), (v) => _everyone = v),
       const SizedBox(height: 8),
-      _choice(_fullList, 'Only who came', 'Full list', (v) => _fullList = v),
+      _choice(_fullList, tr('Only who came'), tr('Full list'), (v) => _fullList = v),
       const SizedBox(height: 12),
       Card(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            number('${r.events.length}', 'events'),
-            number('${(visits / r.events.length).round()}', _everyone ? 'people per event' : 'members per event'),
-            number('${r.allMembers.where((m) => m.count > 0).length}', 'members came at least once'),
+            number('${r.events.length}', tr('events')),
+            number('${(visits / r.events.length).round()}', _everyone ? tr('people per event') : tr('members per event')),
+            number('${r.allMembers.where((m) => m.count > 0).length}', tr('members came at least once')),
           ]),
         ),
       ),
@@ -146,7 +152,7 @@ class _ReportsTabState extends State<ReportsTab> {
           child: Row(children: [
             Expanded(
                 child: ActionButton(
-                    label: 'Save $name', icon: Icons.download, outlined: true, onPressed: () async {
+                    label: tr('Save {0}', [name]), icon: Icons.download, outlined: true, onPressed: () async {
                       final file = await make();
                       if (mounted) await saveFile(context, file);
                     })),
@@ -154,51 +160,53 @@ class _ReportsTabState extends State<ReportsTab> {
               const SizedBox(width: 8),
               Expanded(
                   child: ActionButton(
-                      label: 'Share $name', icon: Icons.share_outlined, outlined: true, onPressed: () async => shareFile(await make()))),
+                      label: tr('Share {0}', [name]), icon: Icons.share_outlined, outlined: true, onPressed: () async => shareFile(await make()))),
             ],
           ]),
         ),
-      const SectionTitle('Events'),
+      SectionTitle(tr('Events')),
       Card(
         child: Column(children: [
           for (final e in r.events)
             ExpansionTile(
               title: Text(e.name),
               subtitle: Text(
-                  '${dayFormat.format(e.startsAt)}${_everyone ? ' · ${e.members} members + ${e.guests} others' : ''}'),
-              trailing: Text('${r.totalFor(e)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: navy)),
+                  [dayFormat.format(e.startsAt), if (_everyone) tr('{0} members + {1} others', [e.members, e.guests])].join(' · ')),
+              trailing: Text('${r.totalFor(e)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: context.accent)),
               shape: const Border(),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (e.members == 0) const Text('Nobody was marked present.'),
+                if (e.members == 0) Text(tr('Nobody was marked present.')),
                 for (final a in r.attendees(e))
                   Padding(
                     padding: EdgeInsets.only(left: a.cameWith.isEmpty ? 0 : 20, top: 3, bottom: 3),
-                    child: Text(a.cameWith.isEmpty ? a.name : '${a.name} · ${a.type}', style: const TextStyle(fontSize: 15)),
+                    child: Text(a.cameWith.isEmpty
+                        ? a.name
+                        : '${a.more > 0 ? tr('{0} more (no name given)', [a.more]) : a.name} · ${tr(a.type)}', style: const TextStyle(fontSize: 15)),
                   ),
               ],
             ),
         ]),
       ),
-      const SectionTitle('Members'),
+      SectionTitle(tr('Members')),
       TextField(
         onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
-        decoration: const InputDecoration(hintText: 'Type a name or phone number', prefixIcon: Icon(Icons.search)),
+        decoration: InputDecoration(hintText: tr('Type a name or phone number'), prefixIcon: Icon(Icons.search)),
       ),
       const SizedBox(height: 10),
       Card(
         child: Column(children: [
           for (final m in members)
             ListTile(
-              title: Text(m.title),
+              title: Text(m.movedOut ? tr('{0} (moved out)', [m.name]) : m.name),
               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${m.count} of ${m.held} events${_everyone && m.guests > 0 ? ' · brought ${m.guests} people' : ''}'),
+                Text([tr('{0} of {1} events', [m.count, m.held]), if (_everyone && m.guests > 0) tr('brought {0} people', [m.guests])].join(' · ')),
                 if (_everyone && r.familyOf(m).isNotEmpty)
-                  Text('Family: ${[for (final f in r.familyOf(m)) '${f.name} ${r.familyCount(m, f)}'].join(', ')}'),
+                  Text(tr('Family: {0}', [[for (final f in r.familyOf(m)) '${f.name} ${r.familyCount(m, f)}'].join(', ')])),
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
-                    value: m.percent / 100, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: const Color(0xFFE3E8F6)),
+                    value: m.percent / 100, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: context.tint),
               ]),
               trailing: SizedBox(
                   width: 54,

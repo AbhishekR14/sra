@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
+import 'l10n.dart';
 
 class ApiError implements Exception {
   ApiError(this.message, {this.status = 0});
@@ -38,7 +39,7 @@ class Api {
     try {
       response = await http.Response.fromStream(await _client.send(request)).timeout(const Duration(seconds: 25));
     } catch (_) {
-      throw ApiError('No internet connection. Please try again.');
+      throw ApiError(tr('No internet connection. Please try again.'));
     }
     if (response.statusCode == 200) return response;
     var message = 'Something went wrong. Please try again.';
@@ -48,7 +49,7 @@ class Api {
       // Not one of our own error messages; keep the general one.
     }
     if (response.statusCode == 401 && sentToken != null && sentToken == token) onSignedOut?.call();
-    throw ApiError(message, status: response.statusCode);
+    throw ApiError(trServer(message), status: response.statusCode);
   }
 
   Future<dynamic> call(String method, String path, [Object? body]) async =>

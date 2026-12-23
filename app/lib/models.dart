@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 typedef Json = Map<String, dynamic>;
 
 DateTime _time(dynamic v) => DateTime.parse(v as String).toLocal();
@@ -38,13 +40,17 @@ class Party {
 
   /// For example "+3 (Meena, Arjun)".
   String label(List<FamilyMember> family) {
-    if (guests == 0) return 'Came alone';
+    if (guests == 0) return tr('Came alone');
     final all = [for (final f in family) if (familyIds.contains(f.id)) f.name, ...names];
     return '+$guests${all.isEmpty ? '' : ' (${all.join(', ')})'}';
   }
 }
 
-String roleLabel(String role) => switch (role) { 'main_admin' => 'Main admin', 'admin' => 'Admin', _ => 'Member' };
+String roleLabel(String role) => switch (role) {
+      'main_admin' => tr('Main admin'),
+      'admin' => tr('Admin'),
+      _ => tr('Member'),
+    };
 
 class Member {
   Member.fromJson(Json j)
@@ -58,6 +64,7 @@ class Member {
         status = j['status'] ?? 'active',
         joinedOn = j['joined_on'],
         hasLogin = j['has_login'] ?? true,
+        proposedBy = j['main_admin_requested_by'],
         mustChangePin = j['must_change_pin'] ?? false,
         pending = j['pending'] ?? false,
         family = FamilyMember.list(j['family']);
@@ -67,6 +74,9 @@ class Member {
   /// Empty for long-time members, for whom every event counts.
   final String? joinedOn;
   final String? phone, tag, requestedTag;
+
+  /// The main admin who proposed this person as main admin, while another must still approve.
+  final String? proposedBy;
   final int photoVersion;
   final bool hasLogin, mustChangePin;
 
@@ -164,8 +174,12 @@ class EventFeedback {
         photoVersion = j['photo_version'],
         isComplaint = j['kind'] == 'complaint',
         message = j['message'],
+        eventName = j['event_name'],
         createdAt = _time(j['created_at']);
   final String memberId, name, message;
+
+  /// Null when it is about the association in general.
+  final String? eventName;
   final String? phone;
   final int photoVersion;
   final bool isComplaint;
@@ -200,6 +214,9 @@ List<Member> searchMembers(Iterable<Member> members, String query) {
   final m = RegExp(r'checkin/([0-9a-fA-F-]{36})/([\w-]+)$').firstMatch(text.trim());
   return m == null ? null : (eventId: m[1]!, code: m[2]!);
 }
+
+/// The event in a link opened from a browser notification, or null.
+String? parseEventLink(String text) => RegExp(r'^/event/([0-9a-fA-F-]{36})$').firstMatch(text)?[1];
 
 /// True if [latest] is a higher version than [current], such as 1.2.0 over 1.1.9.
 bool isNewer(String? latest, String current) {

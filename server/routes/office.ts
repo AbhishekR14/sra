@@ -4,7 +4,8 @@ import { one, rows } from '../db.js';
 import { env } from '../env.js';
 import { type App, adminOnly, body, fail, log, signedIn } from '../http.js';
 import { familyOf } from './family.js';
-import { pushToMembers } from '../push.js';
+import { listFeedback, saveFeedback } from './feedback.js';
+import { push } from '../push.js';
 import { safeEqual } from '../security.js';
 
 interface Came { event_id: string; member_id: string; guests: number; guest_names: string[]; family_ids: string[] }
@@ -29,7 +30,7 @@ export async function sendReminders(): Promise<number> {
        on conflict (reminder_key) do nothing returning id`,
       [title, text, e.id, `${e.id}:${e.days}`]);
     if (isNew) {
-      await pushToMembers(title, text, e.id);
+      await push('everyone', { title, text, eventId: e.id });
       sent++;
     }
   }
@@ -50,9 +51,17 @@ export const office = new Hono<App>()
       `insert into notices (title, body, event_id, created_by) values ($1, $2, $3, $4) returning ${NOTICE}`,
       [input.title, input.body, input.eventId, c.get('me').id]);
     await log(c.get('me'), `Sent notification "${input.title}"`);
-    const phones = await pushToMembers(input.title, input.body, input.eventId);
-    return c.json({ notice, phones, pushReady: !!env.firebaseServiceAccount });
+    const sent = await push('everyone', { title: input.title, text: input.body, eventId: input.eventId });
+    return c.json({ notice, ...sent, pushReady: !!env.firebaseServiceAccount });
   })
+
+  .post('/feedback', signedIn, async (c) => {
+    await saveFeedback(c, null);
+    return c.json({ ok: true });
+  })
+
+  // Everything members sent, about events and in general.
+  .get('/feedback', signedIn, adminOnly, async (c) => c.json(await listFeedback()))
 
   .get('/report', signedIn, adminOnly, async (c) => {
     const range = z.object({ from: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), to: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })

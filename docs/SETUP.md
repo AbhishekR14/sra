@@ -46,7 +46,7 @@ About 10 minutes later the APK is on the **Releases** page. This link always giv
 
 ## 5. Phone notifications (Firebase)
 
-Everything else works without this. Until it is done, notices appear only inside the app and website.
+This is only for the Android app. Website notifications need no setup. Until it is done, people using the Android app see notices only when they open it.
 
 1. At [console.firebase.google.com](https://console.firebase.google.com) create a project. The free plan is enough.
 2. Add an **Android app** with the package name `org.singapura.sra`, and download `google-services.json`.

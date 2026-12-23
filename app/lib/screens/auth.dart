@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../api.dart';
 import '../config.dart';
+import '../l10n.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -37,8 +38,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _checkPhoneAndPin() {
-    if (_phone.text.replaceAll(RegExp(r'\D'), '').length < 10) throw ApiError('Enter your 10-digit mobile number');
-    if (_pin.text.length != 6) throw ApiError('PIN must be 6 digits');
+    if (_phone.text.replaceAll(RegExp(r'\D'), '').length < 10) throw ApiError(tr('Enter your 10-digit mobile number'));
+    if (_pin.text.length != 6) throw ApiError(tr('PIN must be 6 digits'));
   }
 
   Future<void> _login() async {
@@ -47,9 +48,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _register() async {
-    if (_name.text.trim().length < 2) throw ApiError('Enter your full name');
+    if (_name.text.trim().length < 2) throw ApiError(tr('Enter your full name'));
     _checkPhoneAndPin();
-    if (_pin.text != _pinAgain.text) throw ApiError('The two PINs are different');
+    if (_pin.text != _pinAgain.text) throw ApiError(tr('The two PINs are different'));
     await _store.register({
       'name': _name.text,
       'phone': _phone.text,
@@ -61,19 +62,20 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surface,
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: PageWidth(
               width: 420,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const SizedBox(height: 12),
+                const LanguagePicker(),
+                const SizedBox(height: 16),
                 Image.asset('assets/logo.png', height: _view == _View.register ? 110 : 190),
                 const SizedBox(height: 16),
-                const Text(associationName,
+                Text(associationName,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 21, height: 1.25, fontWeight: FontWeight.w700, color: navy)),
+                    style: TextStyle(fontSize: 21, height: 1.25, fontWeight: FontWeight.w700, color: context.accent)),
                 const SizedBox(height: 24),
                 ...switch (_view) {
                   _View.login => _loginFields(),
@@ -88,25 +90,25 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _phoneField() => TextField(
         controller: _phone,
         keyboardType: TextInputType.phone,
-        decoration: const InputDecoration(labelText: 'Mobile number', prefixText: '+91 ', prefixIcon: Icon(Icons.phone_outlined)),
+        decoration: InputDecoration(labelText: tr('Mobile number'), prefixText: '+91 ', prefixIcon: Icon(Icons.phone_outlined)),
       );
 
   List<Widget> _loginFields() => [
         if (widget.forCheckin) ...[
-          const Text('Log in to mark your attendance.', textAlign: TextAlign.center),
+          Text(tr('Log in to mark your attendance.'), textAlign: TextAlign.center),
           const SizedBox(height: 16),
         ],
         _phoneField(),
         const SizedBox(height: 14),
         PinField(controller: _pin),
         const SizedBox(height: 20),
-        ActionButton(label: 'Log in', onPressed: _login),
+        ActionButton(label: tr('Log in'), onPressed: _login),
         const SizedBox(height: 12),
         OutlinedButton(
-            onPressed: () => setState(() => _view = _View.register), child: const Text('New here? Register')),
+            onPressed: () => setState(() => _view = _View.register), child: Text(tr('New here? Register'))),
         const SizedBox(height: 16),
-        const Text('Forgot your PIN? Ask an association admin to reset it.',
-            textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+        Text(tr('Forgot your PIN? Ask an association admin to reset it.'),
+            textAlign: TextAlign.center, style: TextStyle(color: context.muted)),
       ];
 
   List<Widget> _registerFields() => [
@@ -114,22 +116,22 @@ class _AuthScreenState extends State<AuthScreen> {
           controller: _name,
           textCapitalization: TextCapitalization.words,
           maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Full name', counterText: '', prefixIcon: Icon(Icons.person_outline)),
+          decoration: InputDecoration(labelText: tr('Full name'), counterText: '', prefixIcon: Icon(Icons.person_outline)),
         ),
         const SizedBox(height: 14),
         _phoneField(),
         const SizedBox(height: 14),
-        PinField(controller: _pin, label: 'Choose a 6-digit PIN'),
+        PinField(controller: _pin, label: tr('Choose a 6-digit PIN')),
         const SizedBox(height: 14),
-        PinField(controller: _pinAgain, label: 'Type the PIN again'),
+        PinField(controller: _pinAgain, label: tr('Type the PIN again')),
         const SizedBox(height: 14),
         Card(
           child: ListTile(
             leading: const Icon(Icons.badge_outlined),
-            title: Text(_tag.isEmpty ? 'Do you hold a post? (optional)' : _tag),
-            subtitle: const Text('For example President or Treasurer'),
+            title: Text(_tag.isEmpty ? tr('Do you hold a post? (optional)') : _tag),
+            subtitle: Text(tr('For example President or Treasurer')),
             onTap: () async {
-              final tag = await askTag(context, title: 'Your post', current: _tag);
+              final tag = await askTag(context, title: tr('Your post'), current: _tag);
               if (tag != null && mounted) setState(() => _tag = tag);
             },
           ),
@@ -139,15 +141,15 @@ class _AuthScreenState extends State<AuthScreen> {
           TextField(
             controller: _setupCode,
             obscureText: true,
-            decoration: const InputDecoration(
-                labelText: 'Setup code',
-                helperText: 'Only for the first main admin. Others leave this empty.',
+            decoration: InputDecoration(
+                labelText: tr('Setup code'),
+                helperText: tr('Only for the first main admin. Others leave this empty.'),
                 prefixIcon: Icon(Icons.key_outlined)),
           ),
         ],
         const SizedBox(height: 20),
-        ActionButton(label: 'Register', onPressed: _register),
-        TextButton(onPressed: () => setState(() => _view = _View.login), child: const Text('Already registered? Log in')),
+        ActionButton(label: tr('Register'), onPressed: _register),
+        TextButton(onPressed: () => setState(() => _view = _View.login), child: Text(tr('Already registered? Log in'))),
       ];
 }
 
@@ -175,29 +177,29 @@ class _ChangePinScreenState extends State<ChangePinScreen> {
   }
 
   Future<void> _save() async {
-    if (_new.text.length != 6) throw ApiError('PIN must be 6 digits');
-    if (_new.text != _again.text) throw ApiError('The two new PINs are different');
+    if (_new.text.length != 6) throw ApiError(tr('PIN must be 6 digits'));
+    if (_new.text != _again.text) throw ApiError(tr('The two new PINs are different'));
     await context.read<Store>().changePin(_old.text, _new.text);
     if (!mounted) return;
-    showMessage(context, 'Your PIN was changed');
+    showMessage(context, tr('Your PIN was changed'));
     if (!widget.forced) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.forced ? 'Choose your own PIN' : 'Change PIN')),
+        appBar: AppBar(title: Text(widget.forced ? tr('Choose your own PIN') : tr('Change PIN'))),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: PageWidth(
             width: 420,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              PinField(controller: _old, label: widget.forced ? 'PIN given by the admin' : 'Current PIN'),
+              PinField(controller: _old, label: widget.forced ? tr('PIN given by the admin') : tr('Current PIN')),
               const SizedBox(height: 14),
-              PinField(controller: _new, label: 'New 6-digit PIN'),
+              PinField(controller: _new, label: tr('New 6-digit PIN')),
               const SizedBox(height: 14),
-              PinField(controller: _again, label: 'Type the new PIN again'),
+              PinField(controller: _again, label: tr('Type the new PIN again')),
               const SizedBox(height: 20),
-              ActionButton(label: 'Save PIN', onPressed: _save),
+              ActionButton(label: tr('Save PIN'), onPressed: _save),
             ]),
           ),
         ),

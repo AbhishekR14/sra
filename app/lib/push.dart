@@ -2,17 +2,31 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
+import 'api.dart';
+import 'browser_push_stub.dart' if (dart.library.js_interop) 'browser_push_web.dart' as web_push;
 import 'config.dart';
+import 'l10n.dart';
 import 'store.dart';
 
-/// Phone notifications. They need the association's Firebase project to be set at
-/// build time; without it the app still shows every notice on the Notices page.
+/// Whether this browser shows the association's notifications.
+enum BrowserPush { unavailable, needsInstall, blocked, off, on }
+
+/// Notifications outside the app. The Android app needs the association's Firebase
+/// project to be set at build time; the website uses the browser's own service.
+/// Without them every notice can still be read on the Notices page.
 class Push {
   static bool _ready = false;
+
+  /// What the server knows this phone or browser by.
   static String? token;
+  static final browser = ValueNotifier(BrowserPush.unavailable);
 
   static Future<void> start({required void Function(String? eventId) onOpen, required void Function() onReceive}) async {
-    if (kIsWeb || firebaseAppId.isEmpty) return;
+    if (kIsWeb) {
+      web_push.listen(onReceive: onReceive, onOpen: onOpen);
+      return _updateBrowser();
+    }
+    if (firebaseAppId.isEmpty) return;
     try {
       await Firebase.initializeApp(
         options: const FirebaseOptions(
@@ -32,10 +46,15 @@ class Push {
     }
   }
 
-  /// Links this phone to the logged-in member.
+  /// Links this phone, or a browser that already agreed, to the logged-in member.
   static Future<void> register(Store store) async {
-    if (!_ready || store.me == null) return;
     try {
+      if (kIsWeb) {
+        final subscription = await web_push.current();
+        if (subscription != null && store.me != null) await _save(store, subscription);
+        return;
+      }
+      if (!_ready || store.me == null) return;
       await FirebaseMessaging.instance.requestPermission();
       // The replacement is still off by default on Android.
       // ignore: deprecated_member_use
@@ -46,5 +65,45 @@ class Push {
     } catch (e) {
       debugPrint('Could not register for notifications: $e');
     }
+  }
+
+  static Future<void> _updateBrowser() async {
+    try {
+      browser.value = await web_push.state();
+    } catch (e) {
+      debugPrint('Notifications are unavailable: $e');
+    }
+  }
+
+  static Future<void> _save(Store store, Map<String, dynamic> subscription) async {
+    final keys = subscription['keys'] as Map;
+    final endpoint = subscription['endpoint'] as String;
+    await store.api.post('/browsers', {'endpoint': endpoint, 'p256dh': keys['p256dh'], 'auth': keys['auth']});
+    token = endpoint;
+  }
+
+  /// Asks the browser for permission and turns notifications on. Call it directly from a tap.
+  static Future<void> turnOnBrowser(Store store) async {
+    try {
+      if (!await web_push.askPermission()) return;
+      final key = (await store.api.get('/browsers/key'))['key'] as String;
+      await _save(store, await web_push.subscribe(key));
+    } on ApiError {
+      await web_push.unsubscribe();
+      rethrow;
+    } catch (e) {
+      debugPrint('Could not turn on notifications: $e');
+      throw ApiError(tr('This browser could not turn on notifications. Try Chrome, and not a private window.'));
+    } finally {
+      await _updateBrowser();
+    }
+  }
+
+  static Future<void> turnOffBrowser(Store store) async {
+    final endpoint = (await web_push.current())?['endpoint'];
+    await web_push.unsubscribe();
+    token = null;
+    await _updateBrowser();
+    if (endpoint != null) await store.api.post('/browsers/remove', {'endpoint': endpoint});
   }
 }

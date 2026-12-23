@@ -8,15 +8,17 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'theme.dart';
 
-final dayFormat = DateFormat('EEE, d MMM y');
+DateFormat get dayFormat => DateFormat('EEE, d MMM y', language.code);
+/// In English for everyone: AM and PM are what people here write.
 final timeFormat = DateFormat('h:mm a');
 String formatWhen(DateTime t) => '${dayFormat.format(t)}, ${timeFormat.format(t)}';
 
-String formatPhone(String? p) => p == null || p.length != 10 ? (p ?? 'No phone number') : '${p.substring(0, 5)} ${p.substring(5)}';
+String formatPhone(String? p) => p == null || p.length != 10 ? (p ?? tr('No phone number')) : '${p.substring(0, 5)} ${p.substring(5)}';
 
 void showMessage(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
@@ -29,7 +31,7 @@ Future<bool> confirm(BuildContext context, String title, String text, String act
         title: Text(title),
         content: Text(text),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Go back'))),
           TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
         ],
       ),
@@ -54,6 +56,23 @@ class PageWidth extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(constraints: BoxConstraints(maxWidth: width), child: child),
       );
+}
+
+const iphoneHint = 'To get notifications on an iPhone, open this website in Safari, tap Share, then Add to Home Screen, and open it from there.';
+
+/// Changes the language of the app on this phone or browser.
+class LanguagePicker extends StatelessWidget {
+  const LanguagePicker({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+        for (final l in Language.values)
+          ChoiceChip(
+            label: Text(l.label, style: const TextStyle(fontSize: 16)),
+            selected: l == language,
+            onSelected: (_) => context.read<Store>().setLanguage(l),
+          ),
+      ]);
 }
 
 /// A button that shows progress while it works and an error message if it fails.
@@ -124,8 +143,8 @@ class Avatar extends StatelessWidget {
     final initials = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2).map((w) => w.characters.first.toUpperCase()).join();
     final fallback = CircleAvatar(
       radius: radius,
-      backgroundColor: const Color(0xFFE3E8F6),
-      foregroundColor: navy,
+      backgroundColor: context.tint,
+      foregroundColor: context.accent,
       child: Text(initials, style: TextStyle(fontSize: radius * 0.7, fontWeight: FontWeight.w600)),
     );
     if (version == 0 || path == null) return fallback;
@@ -143,20 +162,23 @@ class Avatar extends StatelessWidget {
 }
 
 class TagChip extends StatelessWidget {
-  const TagChip(this.text, {super.key, this.color = navy, this.icon});
+  const TagChip(this.text, {super.key, this.color, this.icon});
   final String text;
-  final Color color;
+  final Color? color;
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final color = this.color ?? context.accent;
+    return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
           Flexible(child: Text(text, style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w600))),
         ]),
       );
+  }
 }
 
 class EmptyState extends StatelessWidget {
@@ -169,9 +191,9 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(40),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 44, color: Colors.black38),
+          Icon(icon, size: 44, color: context.faint),
           const SizedBox(height: 12),
-          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Colors.black54)),
+          Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: context.muted)),
           if (action != null) ...[const SizedBox(height: 16), action!],
         ]),
       );
@@ -184,21 +206,23 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: navy)),
+        child: Text(text, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.accent)),
       );
 }
 
 class InfoBar extends StatelessWidget {
-  const InfoBar({super.key, required this.icon, required this.text, this.color = navy, this.action, this.onAction});
+  const InfoBar({super.key, required this.icon, required this.text, this.color, this.action, this.onAction, this.onClose});
   final IconData icon;
   final String text;
-  final Color color;
+  final Color? color;
   final String? action;
-  final VoidCallback? onAction;
+  final VoidCallback? onAction, onClose;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Color.alphaBlend(color.withValues(alpha: 0.1), Colors.white),
+  Widget build(BuildContext context) {
+    final color = this.color ?? context.accent;
+    return Material(
+        color: Color.alphaBlend(color.withValues(alpha: 0.12), context.surface),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(children: [
@@ -206,9 +230,11 @@ class InfoBar extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(text))),
             if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
+            if (onClose != null) IconButton(tooltip: tr('Close'), onPressed: onClose, icon: const Icon(Icons.close)),
           ]),
         ),
       );
+  }
 }
 
 /// Asks who came along: family members by name, and a number of others.
@@ -277,16 +303,16 @@ class _PartyEditorState extends State<PartyEditor> {
         const SizedBox(height: 8),
       ],
       Row(children: [
-        Expanded(child: Text(family.isEmpty ? 'Number of people' : 'Others', style: const TextStyle(fontSize: 16))),
+        Expanded(child: Text(family.isEmpty ? tr('Number of people') : tr('Others'), style: const TextStyle(fontSize: 16))),
         IconButton.filledTonal(
-            tooltip: 'One less', onPressed: _others == 0 ? null : () => _setOthers(_others - 1), icon: const Icon(Icons.remove)),
+            tooltip: tr('One less'), onPressed: _others == 0 ? null : () => _setOthers(_others - 1), icon: const Icon(Icons.remove)),
         SizedBox(
           width: 44,
           child: Text('$_others',
               textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         ),
         IconButton.filledTonal(
-            tooltip: 'One more',
+            tooltip: tr('One more'),
             onPressed: _others + _family.length >= 50 ? null : () => _setOthers(_others + 1),
             icon: const Icon(Icons.add)),
       ]),
@@ -297,7 +323,7 @@ class _PartyEditorState extends State<PartyEditor> {
             controller: _names[i],
             maxLength: 80,
             textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: 'Name of person ${i + 1} (optional)', counterText: '', isDense: true),
+            decoration: InputDecoration(labelText: tr('Name of person {0} (optional)', [i + 1]), counterText: '', isDense: true),
             onChanged: (_) => _report(),
           ),
         ),
@@ -318,7 +344,7 @@ class PinField extends StatelessWidget {
         maxLength: 6,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(labelText: label, counterText: '', prefixIcon: const Icon(Icons.lock_outline)),
+        decoration: InputDecoration(labelText: tr(label), counterText: '', prefixIcon: const Icon(Icons.lock_outline)),
         onSubmitted: (_) => onSubmitted?.call(),
       );
 }
@@ -336,15 +362,15 @@ Future<String?> askTag(BuildContext context, {required String title, String? cur
         width: 360,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final t in tagSuggestions) ActionChip(label: Text(t), onPressed: () => text.text = t),
+            for (final t in tagSuggestions) ActionChip(label: Text(tr(t)), onPressed: () => text.text = t),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: text, maxLength: 40, decoration: const InputDecoration(labelText: 'Tag', hintText: 'Leave empty for none')),
+          TextField(controller: text, maxLength: 40, decoration: InputDecoration(labelText: tr('Tag'), hintText: tr('Leave empty for none'))),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, text.text.trim()), child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: () => Navigator.pop(context, text.text.trim()), child: Text(tr('Save'))),
       ],
     ),
   );
@@ -358,11 +384,11 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
+            title: Text(tr('Take a photo')),
             onTap: () => Navigator.pop(context, ImageSource.camera)),
         ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from gallery'),
+            title: Text(tr('Choose from gallery')),
             onTap: () => Navigator.pop(context, ImageSource.gallery)),
       ]),
     ),
@@ -372,7 +398,7 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 480, maxHeight: 480, imageQuality: 75);
     return await file?.readAsBytes();
   } on PlatformException {
-    if (context.mounted) showMessage(context, 'Could not open photos. Please allow access in your phone settings.');
+    if (context.mounted) showMessage(context, tr('Could not open photos. Please allow access in your phone settings.'));
     return null;
   }
 }

@@ -6,7 +6,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api.dart';
+import '../l10n.dart';
 import '../models.dart';
+import '../push.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -42,13 +45,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final store = context.watch<Store>();
     final me = store.me;
     if (me == null) return const SizedBox();
-    final toApprove = store.registrations.length + store.members.where((m) => m.requestedTag != null).length;
+    final toApprove = store.registrations.length +
+        store.members.where((m) => m.requestedTag != null).length +
+        (me.isMainAdmin ? store.members.where((m) => m.proposedBy != null && m.proposedBy != me.id).length : 0);
     final tabs = [
-      (label: 'Events', icon: Icons.event_outlined, badge: 0, screen: const EventsTab()),
-      if (me.isAdmin) (label: 'Members', icon: Icons.groups_outlined, badge: toApprove, screen: const MembersTab()),
-      (label: 'Notices', icon: Icons.notifications_outlined, badge: store.unreadNotices, screen: const NoticesTab()),
-      if (me.isAdmin) (label: 'Reports', icon: Icons.bar_chart, badge: 0, screen: const ReportsTab()),
-      (label: 'Profile', icon: Icons.person_outline, badge: 0, screen: const ProfileTab()),
+      (label: tr('Events'), icon: Icons.event_outlined, badge: 0, screen: const EventsTab()),
+      if (me.isAdmin) (label: tr('Members'), icon: Icons.groups_outlined, badge: toApprove, screen: const MembersTab()),
+      (label: tr('Notices'), icon: Icons.notifications_outlined, badge: store.unreadNotices, screen: const NoticesTab()),
+      if (me.isAdmin) (label: tr('Reports'), icon: Icons.bar_chart, badge: 0, screen: const ReportsTab()),
+      (label: tr('Profile'), icon: Icons.person_outline, badge: 0, screen: const ProfileTab()),
     ];
     final index = _index.clamp(0, tabs.length - 1);
     Widget icon(int i) =>
@@ -59,32 +64,55 @@ class _HomeScreenState extends State<HomeScreen> {
       if (store.offline)
         InfoBar(
           icon: Icons.cloud_off,
-          color: const Color(0xFF9A5B00),
+          color: context.caution,
           text: store.waitingToSend > 0
-              ? 'No internet. ${store.waitingToSend} attendance marks are saved and will be sent later.'
-              : 'No internet. Showing the last saved information.',
-          action: 'Retry',
+              ? tr('No internet. {0} attendance marks are saved and will be sent later.', [store.waitingToSend])
+              : tr('No internet. Showing the last saved information.'),
+          action: tr('Retry'),
           onAction: store.refresh,
         ),
       if (me.pending)
         InfoBar(
           icon: Icons.hourglass_top,
-          text: 'Waiting for an admin to approve you. Until then you can look around and complete your profile.',
-          action: 'Check',
+          text: tr('Waiting for an admin to approve you. Until then you can look around and complete your profile.'),
+          action: tr('Check'),
           onAction: () async {
             await store.refresh();
-            if (context.mounted && (store.me?.pending ?? false)) showMessage(context, 'Not approved yet. Please try again later.');
+            if (context.mounted && (store.me?.pending ?? false)) showMessage(context, tr('Not approved yet. Please try again later.'));
           },
         ),
       if (_version != null && isNewer(store.latestVersion, _version!))
         InfoBar(
           icon: Icons.system_update,
-          text: 'A new version (${store.latestVersion}) of the app is ready.',
-          action: 'Update',
+          text: tr('A new version ({0}) of the app is ready.', [store.latestVersion!]),
+          action: tr('Update'),
           onAction: () => launchUrl(Uri.parse(store.apkUrl!), mode: LaunchMode.externalApplication),
         ),
+      if (kIsWeb && !me.pending && store.suggestPush)
+        ValueListenableBuilder(
+          valueListenable: Push.browser,
+          builder: (context, state, _) => switch (state) {
+            BrowserPush.off => InfoBar(
+                icon: Icons.notifications_active_outlined,
+                text: tr('Get a notification for events and notices, even when this website is closed.'),
+                action: tr('Turn on'),
+                onAction: () async {
+                  try {
+                    await Push.turnOnBrowser(store);
+                    if (context.mounted && Push.browser.value == BrowserPush.on) showMessage(context, tr('Notifications are on'));
+                  } on ApiError catch (e) {
+                    if (context.mounted) showMessage(context, e.message);
+                  }
+                },
+                onClose: store.pushSuggested,
+              ),
+            BrowserPush.needsInstall =>
+              InfoBar(icon: Icons.notifications_active_outlined, text: tr(iphoneHint), onClose: store.pushSuggested),
+            _ => const SizedBox(),
+          },
+        ),
       if (store.warning != null)
-        InfoBar(icon: Icons.warning_amber, color: signalRed, text: store.warning!, action: 'OK', onAction: store.clearWarning),
+        InfoBar(icon: Icons.warning_amber, color: context.danger, text: store.warning!, action: tr('OK'), onAction: store.clearWarning),
       Expanded(child: tabs[index].screen),
     ]);
 
@@ -93,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
         appBar: const HomeBar(),
         body: Row(children: [
           NavigationRail(
-            backgroundColor: Colors.white,
+            backgroundColor: context.surface,
             labelType: NavigationRailLabelType.all,
             minWidth: 96,
             selectedIndex: index,
@@ -111,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: const HomeBar(),
       body: content,
       bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surface,
         selectedIndex: index,
         onDestinationSelected: select,
         destinations: [
@@ -143,7 +171,7 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ]),
         actions: [
-          IconButton(tooltip: 'Refresh', onPressed: context.read<Store>().refresh, icon: const Icon(Icons.refresh)),
+          IconButton(tooltip: tr('Refresh'), onPressed: context.read<Store>().refresh, icon: const Icon(Icons.refresh)),
         ],
       );
 }

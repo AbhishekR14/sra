@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'l10n.dart';
 import 'models.dart';
 
 /// Everything the screens show. The last known data is kept on the phone, so the
@@ -12,6 +13,7 @@ import 'models.dart';
 class Store extends ChangeNotifier {
   Store(this.prefs, this.api) {
     api.onSignedOut = _clearSession;
+    language = Language.values.asNameMap()[prefs.getString('language')] ?? Language.english;
     api.token = prefs.getString('token');
     final saved = _cached('me');
     if (api.token != null && saved != null) {
@@ -60,6 +62,29 @@ class Store extends ChangeNotifier {
     notices = _list(_cached('notices'), Notice.fromJson);
     _queue = [for (final q in jsonDecode(prefs.getString('queue.${me!.id}') ?? '[]') as List) q as Json];
     if (_queue.isNotEmpty) _scheduleSync();
+  }
+
+  // ---- Settings of this phone or browser, kept after logging out ----
+
+  bool get dark => prefs.getBool('dark') ?? false;
+
+  void setDark(bool on) {
+    unawaited(prefs.setBool('dark', on));
+    notifyListeners();
+  }
+
+  void setLanguage(Language choice) {
+    language = choice;
+    unawaited(prefs.setString('language', choice.name));
+    notifyListeners();
+  }
+
+  /// Whether to suggest turning on notifications on the website.
+  bool get suggestPush => !(prefs.getBool('pushSuggested') ?? false);
+
+  void pushSuggested() {
+    unawaited(prefs.setBool('pushSuggested', true));
+    notifyListeners();
   }
 
   // ---- Session ----
@@ -316,7 +341,7 @@ class Store extends ChangeNotifier {
           notifyListeners();
           return;
         }
-        warning = 'One attendance mark was not accepted: ${e.message}';
+        warning = tr('One attendance mark was not accepted: {0}', [e.message]);
         _queue.removeAt(0);
         _saveQueue();
         notifyListeners();

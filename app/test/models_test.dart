@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sra/export.dart';
 import 'package:sra/import.dart';
 import 'package:sra/models.dart';
+import 'package:sra/screens/profile.dart';
 
 Member person(String name, [String? phone]) => Member.fromJson({
       'id': name, 'name': name, 'phone': phone, 'photo_version': 0, 'role': 'member', 'joined_on': '2026-01-01',
@@ -35,6 +36,18 @@ void main() {
     expect(link?.code, 'aB_9-xYz');
     expect(parseCheckin('upi://pay?pa=someone@bank'), isNull);
     expect(parseCheckin(''), isNull);
+  });
+
+  test('links from browser notifications', () {
+    const id = '0b5f7a52-3c1e-4f0a-9d55-2f1d2a3b4c5d';
+    expect(parseEventLink('/event/$id'), id);
+    expect(parseEventLink('/checkin/$id/abc'), isNull);
+    expect(parseEventLink(''), isNull);
+  });
+
+  test('the invitation has the website first, then the app after an empty line', () {
+    expect(inviteText('https://x/sra.apk'), matches(RegExp(r'\n\nWebsite: .*\n\nAndroid app: https://x/sra\.apk\n\nRegister')));
+    expect(inviteText(null), isNot(contains('Android')));
   });
 
   test('version comparison', () {

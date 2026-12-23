@@ -4,6 +4,7 @@ import { db, one, transaction } from '../db.js';
 import { env } from '../env.js';
 import { type App, body, clientIp, fail, idParam, isAdmin, signedIn, adminOnly } from '../http.js';
 import * as rules from '../rules.js';
+import { browserKey, isPushService, push } from '../push.js';
 import { familyOf } from './family.js';
 import { checkPin, clearLimit, hashPin, hashToken, isWeakPin, limit, newToken, safeEqual } from '../security.js';
 
@@ -107,6 +108,7 @@ export const account = new Hono<App>()
       [...values, input.tag ?? null, pinHash],
     );
     if (!added) fail(409, 'This number has already registered. Log in with your PIN.');
+    await push('admins', { title: 'New registration', text: `${input.name} is waiting for approval` });
     return c.json(await startSession(added.id, true));
   })
 
@@ -129,7 +131,10 @@ export const account = new Hono<App>()
   .post('/logout', signedIn, async (c) => {
     const { device } = await body(c, z.object({ device: z.string().nullish() }));
     await db().query('delete from sessions where token_hash = $1', [c.get('tokenHash')]);
-    if (device) await db().query('delete from devices where token = $1 and member_id = $2', [device, c.get('me').id]);
+    if (device) {
+      await db().query('delete from devices where token = $1 and member_id = $2', [device, c.get('me').id]);
+      await db().query('delete from browsers where endpoint = $1 and member_id = $2', [device, c.get('me').id]);
+    }
     return c.json({ ok: true });
   })
 
@@ -169,6 +174,27 @@ export const account = new Hono<App>()
       `update ${table} set pin_hash = $2${pending ? '' : ', must_change_pin = false'} where id = $1`, [id, await hashPin(newPin)]);
     await db().query(`delete from sessions where ${pending ? 'registration_id' : 'member_id'} = $1 and token_hash <> $2`, [id, c.get('tokenHash')]);
     await clearLimit(`pin:${id}`);
+    return c.json({ ok: true });
+  })
+
+  .get('/browsers/key', signedIn, async (c) => c.json({ key: await browserKey() }))
+
+  .post('/browsers', signedIn, async (c) => {
+    const input = await body(c, z.object({
+      endpoint: z.string().max(2048).refine(isPushService, 'This browser is not supported'),
+      p256dh: z.string().regex(/^[\w-]{87}=?$/), auth: z.string().regex(/^[\w-]{22}(==)?$/),
+    }));
+    await db().query(
+      `insert into browsers (endpoint, p256dh, auth, member_id) values ($1, $2, $3, $4)
+       on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
+         member_id = excluded.member_id, updated_at = now()`,
+      [input.endpoint, input.p256dh, input.auth, c.get('me').id]);
+    return c.json({ ok: true });
+  })
+
+  .post('/browsers/remove', signedIn, async (c) => {
+    const { endpoint } = await body(c, z.object({ endpoint: z.string() }));
+    await db().query('delete from browsers where endpoint = $1 and member_id = $2', [endpoint, c.get('me').id]);
     return c.json({ ok: true });
   })
 
