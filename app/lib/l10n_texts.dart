@@ -189,6 +189,10 @@ const texts = <String, (String hindi, String kannada)>{
     'बंद करें',
     'ಮುಚ್ಚಿ',
   ),
+  'Come back here and press Try again.': (
+    'यहाँ वापस आकर "फिर कोशिश करें" दबाएँ।',
+    'ಇಲ್ಲಿಗೆ ಮರಳಿ "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" ಒತ್ತಿ.',
+  ),
   'Coming ({0})': (
     'आ रहे हैं ({0})',
     'ಬರುತ್ತಿದ್ದಾರೆ ({0})',
@@ -729,13 +733,17 @@ const texts = <String, (String hindi, String kannada)>{
     'सूचनाएँ',
     'ಸೂಚನೆಗಳು',
   ),
-  'Notifications are blocked. Allow them for this website in your browser settings, and for the browser in your phone or computer settings.': (
-    'नोटिफ़िकेशन बंद हैं। ब्राउज़र की सेटिंग में इस वेबसाइट के लिए, और फ़ोन या कंप्यूटर की सेटिंग में ब्राउज़र के लिए अनुमति दें।',
-    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಈ ವೆಬ್‌ಸೈಟ್‌ಗೆ, ಮತ್ತು ಫೋನ್ ಅಥವಾ ಕಂಪ್ಯೂಟರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಬ್ರೌಸರ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  'Notifications are blocked for this website.': (
+    'इस वेबसाइट के नोटिफ़िकेशन बंद हैं।',
+    'ಈ ವೆಬ್‌ಸೈಟ್‌ನ ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.',
   ),
   'Notifications are blocked. Allow them in your phone settings.': (
     'नोटिफ़िकेशन बंद हैं। अपने फ़ोन की सेटिंग में अनुमति दें।',
     'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅನುಮತಿ ನೀಡಿ.',
+  ),
+  'Notifications are blocked. Tap to see how to allow them.': (
+    'नोटिफ़िकेशन बंद हैं। अनुमति देने का तरीका देखने के लिए टैप करें।',
+    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಅನುಮತಿ ನೀಡುವ ವಿಧಾನ ನೋಡಲು ಒತ್ತಿ.',
   ),
   'Notifications are on': (
     'नोटिफ़िकेशन चालू हैं',
@@ -1081,6 +1089,10 @@ const texts = <String, (String hindi, String kannada)>{
     'कार्यक्रम का QR दिखाएँ',
     'ಕಾರ್ಯಕ್ರಮದ QR ತೋರಿಸಿ',
   ),
+  'Show how': (
+    'तरीका देखें',
+    'ವಿಧಾನ ನೋಡಿ',
+  ),
   'Show moved out': (
     'चले गए सदस्य दिखाएँ',
     'ಬೇರೆಡೆ ಹೋದವರನ್ನು ತೋರಿಸಿ',
@@ -1109,6 +1121,10 @@ const texts = <String, (String hindi, String kannada)>{
     'शुरू',
     'ಆರಂಭ',
   ),
+  'Still blocked? In your phone settings, open Apps, then your browser, and allow its notifications.': (
+    'अब भी बंद है? फ़ोन की सेटिंग में ऐप्स खोलें, फिर अपना ब्राउज़र चुनें और उसके नोटिफ़िकेशन की अनुमति दें।',
+    'ಇನ್ನೂ ನಿರ್ಬಂಧವಿದೆಯೇ? ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆದು, ನಿಮ್ಮ ಬ್ರೌಸರ್ ಆಯ್ಕೆಮಾಡಿ, ಅದರ ನೋಟಿಫಿಕೇಶನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  ),
   'Tag': (
     'पद',
     'ಹುದ್ದೆ',
@@ -1120,6 +1136,14 @@ const texts = <String, (String hindi, String kannada)>{
   'Take a photo': (
     'फ़ोटो खींचें',
     'ಫೋಟೋ ತೆಗೆಯಿರಿ',
+  ),
+  'Tap Permissions, then allow Notifications. If it is not there, tap Reset permissions.': (
+    'अनुमतियाँ (Permissions) पर टैप करें, फिर नोटिफ़िकेशन की अनुमति दें। अगर वह न दिखे, तो अनुमतियाँ रीसेट करें (Reset permissions) पर टैप करें।',
+    'ಅನುಮತಿಗಳು (Permissions) ಒತ್ತಿ, ನಂತರ ನೋಟಿಫಿಕೇಶನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ. ಅದು ಕಾಣಿಸದಿದ್ದರೆ, ಅನುಮತಿಗಳನ್ನು ಮರುಹೊಂದಿಸಿ (Reset permissions) ಒತ್ತಿ.',
+  ),
+  'Tap the icon beside the website address, at the top of the screen.': (
+    'स्क्रीन पर सबसे ऊपर, वेबसाइट के पते के पास वाले आइकन पर टैप करें।',
+    'ಪರದೆಯ ಮೇಲ್ಭಾಗದಲ್ಲಿ, ವೆಬ್‌ಸೈಟ್ ವಿಳಾಸದ ಪಕ್ಕದ ಐಕಾನ್ ಒತ್ತಿ.',
   ),
   'Tell the association about anything, such as security, water, roads or an idea. For an event, open that event and write there.': (
     'एसोसिएशन को कुछ भी बताएँ, जैसे सुरक्षा, पानी, सड़क या कोई सुझाव। किसी कार्यक्रम के बारे में लिखने के लिए वह कार्यक्रम खोलें।',
@@ -1364,6 +1388,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Your attendance': (
     'आपकी उपस्थिति',
     'ನಿಮ್ಮ ಹಾಜರಾತಿ',
+  ),
+  'Your browser blocked this website, so it does not ask again. To allow it:': (
+    'आपके ब्राउज़र ने इस वेबसाइट को ब्लॉक किया है, इसलिए वह दोबारा नहीं पूछता। अनुमति देने के लिए:',
+    'ನಿಮ್ಮ ಬ್ರೌಸರ್ ಈ ವೆಬ್‌ಸೈಟ್ ಅನ್ನು ನಿರ್ಬಂಧಿಸಿದೆ, ಆದ್ದರಿಂದ ಅದು ಮತ್ತೆ ಕೇಳುವುದಿಲ್ಲ. ಅನುಮತಿ ನೀಡಲು:',
   ),
   'Your location is checked once to confirm you are at the venue. It is not saved.': (
     'आप कार्यक्रम की जगह पर हैं, यह देखने के लिए लोकेशन एक बार जाँची जाती है। इसे सेव नहीं किया जाता।',

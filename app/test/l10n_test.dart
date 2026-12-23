@@ -20,7 +20,6 @@ void main() {
     }
     expect(found, greaterThan(300));
     expect(texts, contains(iphoneHint));
-    expect(texts, contains(blockedHint));
     for (final tag in tagSuggestions) {
       expect(texts, contains(tag));
     }

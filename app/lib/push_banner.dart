@@ -16,8 +16,60 @@ Future<void> allowPush(BuildContext context) async {
     await Push.turnOn(context.read<Store>());
     if (context.mounted && Push.state.value == PushState.on) showMessage(context, tr('Notifications are on'));
   } on ApiError catch (e) {
-    if (context.mounted) showMessage(context, e.message);
+    if (!context.mounted) return;
+    if (kIsWeb && Push.state.value == PushState.blocked) return _showHowToUnblock(context);
+    showMessage(context, e.message);
   }
+}
+
+/// Browsers do not ask again for a website that was blocked, so only the person can change it.
+Future<void> _showHowToUnblock(BuildContext context) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var open = true;
+  // It is unblocked while this is open: nothing left to explain.
+  void changed() {
+    if (open && Push.state.value != PushState.blocked) navigator.pop();
+    open = open && Push.state.value == PushState.blocked;
+  }
+
+  Push.state.addListener(changed);
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(tr('Allow notifications')),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('Your browser blocked this website, so it does not ask again. To allow it:')),
+          for (final (i, step) in [
+            tr('Tap the icon beside the website address, at the top of the screen.'),
+            tr('Tap Permissions, then allow Notifications. If it is not there, tap Reset permissions.'),
+            tr('Come back here and press Try again.'),
+          ].indexed)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(radius: 14, backgroundColor: context.tint, child: Text('${i + 1}', style: TextStyle(color: context.accent))),
+              title: Text(step, style: const TextStyle(fontSize: 16)),
+            ),
+          const SizedBox(height: 6),
+          Text(tr('Still blocked? In your phone settings, open Apps, then your browser, and allow its notifications.'),
+              style: TextStyle(color: context.muted)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('Close'))),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+          onPressed: () {
+            Navigator.pop(dialog);
+            allowPush(context);
+          },
+          child: Text(tr('Try again')),
+        ),
+      ],
+    ),
+  );
+  open = false;
+  Push.state.removeListener(changed);
 }
 
 /// Asks to allow notifications, right after registering.
@@ -60,7 +112,7 @@ class PushBanner extends StatelessWidget {
           PushState.off => (tr('Allow notifications to get updates about events and notices.'), tr('Allow'), () => allowPush(context)),
           PushState.needsInstall => (tr(iphoneHint), null, null),
           PushState.blocked when kIsWeb =>
-            (tr(blockedHint), null, null),
+            (tr('Notifications are blocked for this website.'), tr('Show how'), () => allowPush(context)),
           PushState.blocked => (tr('Notifications are blocked. Allow them in your phone settings.'), tr('Open settings'), openAppSettings),
           PushState.on || PushState.unavailable => (null, null, null),
         };

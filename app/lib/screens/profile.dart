@@ -190,7 +190,7 @@ class SettingsCard extends StatelessWidget {
                   : switch (state) {
                       PushState.unavailable => Text(tr('This browser does not support notifications.')),
                       PushState.needsInstall => Text(tr(iphoneHint)),
-                      PushState.blocked => Text(kIsWeb ? tr(blockedHint) : tr('Notifications are blocked. Allow them in your phone settings.')),
+                      PushState.blocked => Text(kIsWeb ? tr('Notifications are blocked. Tap to see how to allow them.') : tr('Notifications are blocked. Allow them in your phone settings.')),
                       PushState.off || PushState.on => null,
                     },
               value: state == PushState.on,

@@ -12,7 +12,8 @@ val keyProperties = Properties().apply { if (keyFile.exists()) keyFile.inputStre
 
 android {
     namespace = "org.singapura.sra"
-    compileSdk = flutter.compileSdkVersion
+    // Newer than Flutter's own choice, because the notification permission plugin needs it.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
