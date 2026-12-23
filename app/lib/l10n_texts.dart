@@ -113,10 +113,6 @@ const texts = <String, (String hindi, String kannada)>{
     'उपस्थिति',
     'ಹಾಜರಾತಿ',
   ),
-  'Blocked. Allow notifications for this website in your browser settings.': (
-    'रोका गया है। ब्राउज़र की सेटिंग में इस वेबसाइट के लिए नोटिफ़िकेशन की अनुमति दें।',
-    'ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ ಈ ವೆಬ್‌ಸೈಟ್‌ಗೆ ನೋಟಿಫಿಕೇಶನ್ ಅನುಮತಿಸಿ.',
-  ),
   'Bring back as a member': (
     'फिर से सदस्य बनाएँ',
     'ಮತ್ತೆ ಸದಸ್ಯರನ್ನಾಗಿ ಮಾಡಿ',
@@ -709,6 +705,10 @@ const texts = <String, (String hindi, String kannada)>{
     'कोई नहीं',
     'ಯಾವುದೂ ಇಲ್ಲ',
   ),
+  'Not allowed yet. Tap the icon beside the website address, and allow notifications there.': (
+    'अभी अनुमति नहीं मिली है। वेबसाइट के पते के पास वाले आइकन पर टैप करें और वहाँ नोटिफ़िकेशन की अनुमति दें।',
+    'ಇನ್ನೂ ಅನುಮತಿ ಸಿಕ್ಕಿಲ್ಲ. ವೆಬ್‌ಸೈಟ್ ವಿಳಾಸದ ಪಕ್ಕದ ಐಕಾನ್ ಒತ್ತಿ, ಅಲ್ಲಿ ನೋಟಿಫಿಕೇಶನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  ),
   'Not approved yet. Please try again later.': (
     'अभी मंज़ूरी नहीं मिली। कृपया बाद में देखें।',
     'ಇನ್ನೂ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.',
@@ -729,9 +729,9 @@ const texts = <String, (String hindi, String kannada)>{
     'सूचनाएँ',
     'ಸೂಚನೆಗಳು',
   ),
-  'Notifications are blocked. Allow them for this website in your browser settings.': (
-    'नोटिफ़िकेशन बंद हैं। अपने ब्राउज़र की सेटिंग में इस वेबसाइट के लिए अनुमति दें।',
-    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಈ ವೆಬ್‌ಸೈಟ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
+  'Notifications are blocked. Allow them for this website in your browser settings, and for the browser in your phone or computer settings.': (
+    'नोटिफ़िकेशन बंद हैं। ब्राउज़र की सेटिंग में इस वेबसाइट के लिए, और फ़ोन या कंप्यूटर की सेटिंग में ब्राउज़र के लिए अनुमति दें।',
+    'ನೋಟಿಫಿಕೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಈ ವೆಬ್‌ಸೈಟ್‌ಗೆ, ಮತ್ತು ಫೋನ್ ಅಥವಾ ಕಂಪ್ಯೂಟರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಬ್ರೌಸರ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ.',
   ),
   'Notifications are blocked. Allow them in your phone settings.': (
     'नोटिफ़िकेशन बंद हैं। अपने फ़ोन की सेटिंग में अनुमति दें।',
@@ -832,6 +832,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Photo updated': (
     'फ़ोटो बदल गई',
     'ಫೋಟೋ ಬದಲಾಗಿದೆ',
+  ),
+  'Please wait': (
+    'कृपया इंतज़ार करें',
+    'ದಯವಿಟ್ಟು ಕಾಯಿರಿ',
   ),
   'Point your camera at the QR code shown at the venue.': (
     'कार्यक्रम की जगह पर दिखाए गए QR कोड पर कैमरा रखें।',

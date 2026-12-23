@@ -60,6 +60,8 @@ class PageWidth extends StatelessWidget {
 
 const iphoneHint = 'To get notifications on an iPhone, open this website in Safari, tap Share, then Add to Home Screen, and open it from there.';
 
+const blockedHint = 'Notifications are blocked. Allow them for this website in your browser settings, and for the browser in your phone or computer settings.';
+
 /// Changes the language of the app on this phone or browser.
 class LanguagePicker extends StatelessWidget {
   const LanguagePicker({super.key});

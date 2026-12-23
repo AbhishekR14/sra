@@ -82,6 +82,10 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Notifications were turned off here on purpose, so an allowed browser is not linked by itself.
+  bool get pushTurnedOff => prefs.getBool('pushTurnedOff') ?? false;
+  set pushTurnedOff(bool off) => unawaited(prefs.setBool('pushTurnedOff', off));
+
   // ---- Session ----
 
   Future<void> loadConfig() async {

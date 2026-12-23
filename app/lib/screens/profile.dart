@@ -150,6 +150,14 @@ String inviteText(String? apkUrl) => [
 class _Settings extends StatelessWidget {
   const _Settings();
 
+  Future<void> _turnOff(BuildContext context) async {
+    try {
+      await Push.turnOffBrowser(context.read<Store>());
+    } on ApiError catch (e) {
+      if (context.mounted) showMessage(context, e.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
@@ -170,28 +178,27 @@ class _Settings extends StatelessWidget {
           onChanged: store.setDark,
         ),
         if (kIsWeb)
-          ValueListenableBuilder(
-            valueListenable: Push.state,
-            builder: (context, state, _) => SwitchListTile(
-              secondary: const Icon(Icons.notifications_outlined),
-              title: Text(tr('Notifications in this browser')),
-              subtitle: switch (state) {
-                PushState.unavailable => Text(tr('This browser does not support notifications.')),
-                PushState.needsInstall => Text(tr(iphoneHint)),
-                PushState.blocked => Text(tr('Blocked. Allow notifications for this website in your browser settings.')),
-                PushState.off || PushState.on => null,
-              },
-              value: state == PushState.on,
-              onChanged: state != PushState.on && state != PushState.off
-                  ? null
-                  : (on) async {
-                      try {
-                        await (on ? Push.turnOn(store) : Push.turnOffBrowser(store));
-                      } on ApiError catch (e) {
-                        if (context.mounted) showMessage(context, e.message);
-                      }
-                    },
-            ),
+          ListenableBuilder(
+            listenable: Listenable.merge([Push.state, Push.busy]),
+            builder: (context, _) {
+              final state = Push.state.value;
+              return SwitchListTile(
+                secondary: const Icon(Icons.notifications_outlined),
+                title: Text(tr('Notifications in this browser')),
+                subtitle: Push.busy.value
+                    ? Text(tr('Please wait'))
+                    : switch (state) {
+                        PushState.unavailable => Text(tr('This browser does not support notifications.')),
+                        PushState.needsInstall => Text(tr(iphoneHint)),
+                        PushState.blocked => Text(tr(blockedHint)),
+                        PushState.off || PushState.on => null,
+                      },
+                value: state == PushState.on,
+                onChanged: Push.busy.value || state == PushState.unavailable || state == PushState.needsInstall
+                    ? null
+                    : (on) => on ? allowPush(context) : _turnOff(context),
+              );
+            },
           ),
       ]),
     );

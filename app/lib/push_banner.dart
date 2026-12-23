@@ -10,7 +10,8 @@ import 'store.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-Future<void> _allow(BuildContext context) async {
+/// Turns notifications on, and says how it went. Call it directly from a tap.
+Future<void> allowPush(BuildContext context) async {
   try {
     await Push.turnOn(context.read<Store>());
     if (context.mounted && Push.state.value == PushState.on) showMessage(context, tr('Notifications are on'));
@@ -35,7 +36,7 @@ Future<void> askForPush(BuildContext context) async {
           onPressed: () {
             Navigator.pop(dialog);
             // Without waiting for anything first: browsers ask only directly after a tap.
-            _allow(context);
+            allowPush(context);
           },
           child: Text(tr('Allow')),
         ),
@@ -56,10 +57,10 @@ class PushBanner extends StatelessWidget {
       valueListenable: Push.state,
       builder: (context, state, _) {
         final (text, action, onAction) = switch (state) {
-          PushState.off => (tr('Allow notifications to get updates about events and notices.'), tr('Allow'), () => _allow(context)),
+          PushState.off => (tr('Allow notifications to get updates about events and notices.'), tr('Allow'), () => allowPush(context)),
           PushState.needsInstall => (tr(iphoneHint), null, null),
           PushState.blocked when kIsWeb =>
-            (tr('Notifications are blocked. Allow them for this website in your browser settings.'), null, null),
+            (tr(blockedHint), null, null),
           PushState.blocked => (tr('Notifications are blocked. Allow them in your phone settings.'), tr('Open settings'), openAppSettings),
           PushState.on || PushState.unavailable => (null, null, null),
         };

@@ -25,9 +25,12 @@ class Push {
   /// Android refused without asking, so only its settings can change it.
   static bool _refused = false;
 
-  static Future<void> start({required void Function(String? eventId) onOpen, required void Function() onReceive}) async {
+  /// Being turned on or off right now.
+  static final busy = ValueNotifier(false);
+
+  static Future<void> start(Store store, {required void Function(String? eventId) onOpen, required void Function() onReceive}) async {
     if (kIsWeb) {
-      web_push.listen(onReceive: onReceive, onOpen: onOpen);
+      web_push.listen(onPermission: () => recheck(store), onReceive: onReceive, onOpen: onOpen);
       return check();
     }
     await check();
@@ -55,8 +58,11 @@ class Push {
   static Future<void> register(Store store) async {
     try {
       if (kIsWeb) {
+        if (store.me == null || busy.value) return;
         final subscription = await web_push.current();
-        if (subscription != null && store.me != null) await _save(store, subscription);
+        if (subscription != null) return await _save(store, subscription);
+        // Allowed in the browser's own settings, so nobody has to press anything here.
+        if (web_push.allowed && !store.pushTurnedOff) await _whileBusy(() => _subscribe(store));
         return;
       }
       if (!_ready || store.me == null) return;
@@ -77,6 +83,22 @@ class Push {
       state.value = await (kIsWeb ? web_push.state() : _phone());
     } catch (e) {
       debugPrint('Notifications are unavailable: $e');
+    }
+  }
+
+  /// Looks again after someone was away or changed the permission, and links a browser that is now allowed.
+  static Future<void> recheck(Store store) async {
+    await check();
+    if (kIsWeb && state.value == PushState.off) await register(store);
+  }
+
+  static Future<void> _whileBusy(Future<void> Function() work) async {
+    busy.value = true;
+    try {
+      await work();
+    } finally {
+      busy.value = false;
+      await check();
     }
   }
 
@@ -103,26 +125,37 @@ class Push {
       _refused = !status.isGranted && !await Permission.notification.shouldShowRequestRationale;
       return check();
     }
+    store.pushTurnedOff = false;
+    await _whileBusy(() async {
+      if (!await web_push.askPermission()) {
+        throw ApiError(tr('Not allowed yet. Tap the icon beside the website address, and allow notifications there.'));
+      }
+      await _subscribe(store);
+    });
+  }
+
+  static Future<void> _subscribe(Store store) async {
     try {
-      if (!await web_push.askPermission()) return;
       final key = (await store.api.get('/browsers/key'))['key'] as String;
-      await _save(store, await web_push.subscribe(key));
+      // Without a connection to its push service, a browser may never answer.
+      await _save(store, await web_push.subscribe(key).timeout(const Duration(seconds: 30)));
     } on ApiError {
       await web_push.unsubscribe();
       rethrow;
     } catch (e) {
       debugPrint('Could not turn on notifications: $e');
-      throw ApiError(tr('This browser could not turn on notifications. Try Chrome, and not a private window.'));
-    } finally {
-      await check();
+      // The reason is shown too, so that people can tell an admin what it says.
+      throw ApiError('${tr('This browser could not turn on notifications. Try Chrome, and not a private window.')} ($e)');
     }
   }
 
   static Future<void> turnOffBrowser(Store store) async {
-    final endpoint = (await web_push.current())?['endpoint'];
-    await web_push.unsubscribe();
-    token = null;
-    await check();
-    if (endpoint != null) await store.api.post('/browsers/remove', {'endpoint': endpoint});
+    store.pushTurnedOff = true;
+    await _whileBusy(() async {
+      final endpoint = (await web_push.current())?['endpoint'];
+      await web_push.unsubscribe();
+      token = null;
+      if (endpoint != null) await store.api.post('/browsers/remove', {'endpoint': endpoint});
+    });
   }
 }

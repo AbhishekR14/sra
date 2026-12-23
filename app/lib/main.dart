@@ -107,6 +107,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     unawaited(_store.loadConfig());
     unawaited(_store.refresh());
     await Push.start(
+      _store,
       onReceive: () => _store.refresh(),
       onOpen: _openEvent,
     );
@@ -150,7 +151,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     if (state == AppLifecycleState.hidden) _wasHidden = true;
     if (state != AppLifecycleState.resumed) return;
     unawaited(_store.refresh());
-    unawaited(Push.check());
+    unawaited(Push.recheck(_store));
     if (_wasHidden) _store.closePushBanner(false);
     _wasHidden = false;
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -32,10 +33,12 @@ Future<PushState> state() async {
 Map<String, dynamic> _details(web.PushSubscription s) => (s.toJSON().dartify() as Map).cast<String, dynamic>();
 
 Future<Map<String, dynamic>?> current() async {
-  if (!_supported || web.Notification.permission != 'granted') return null;
+  if (!allowed) return null;
   final s = await _subscription();
   return s == null ? null : _details(s);
 }
+
+bool get allowed => _supported && web.Notification.permission == 'granted';
 
 /// Must run directly from a tap, or browsers refuse to ask.
 Future<bool> askPermission() async => (await web.Notification.requestPermission().toDart).toDart == 'granted';
@@ -55,12 +58,31 @@ Future<Map<String, dynamic>> subscribe(String key) async {
 
 Future<void> unsubscribe() async => await (await _subscription())?.unsubscribe().toDart;
 
-void listen({required void Function() onReceive, required void Function(String? eventId) onOpen}) {
+void listen({
+  required void Function() onPermission,
+  required void Function() onReceive,
+  required void Function(String? eventId) onOpen,
+}) {
   if (!_supported) return;
+  unawaited(_watchPermission(onPermission));
   _workers.onmessage = (web.MessageEvent e) {
     final message = e.data.dartify();
     if (message is! Map) return;
     if (message['type'] == 'received') onReceive();
     if (message['type'] == 'open') onOpen(message['eventId'] as String?);
   }.toJS;
+}
+
+web.PermissionStatus? _permission;
+
+/// Tells when someone allows or blocks notifications in the browser's own settings.
+Future<void> _watchPermission(void Function() onChange) async {
+  try {
+    _permission = await web.window.navigator.permissions.query({'name': 'notifications'}.jsify()! as JSObject).toDart;
+    _permission!.onchange = (web.Event _) {
+      onChange();
+    }.toJS;
+  } catch (_) {
+    // Some browsers cannot tell. It is looked up again whenever the page is opened.
+  }
 }
