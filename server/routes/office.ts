@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { one, rows } from '../db.js';
+import { db, one, rows } from '../db.js';
 import { env } from '../env.js';
-import { type App, adminOnly, body, fail, idParam, log, signedIn } from '../http.js';
+import { type App, adminOnly, body, fail, idParam, isMainAdmin, log, mainAdminOnly, signedIn } from '../http.js';
 import { familyOf } from './family.js';
 import { listFeedback, saveFeedback } from './feedback.js';
 import { push } from '../push.js';
@@ -15,6 +15,17 @@ const noticeInput = z.object({
   title: z.string().trim().min(2, 'Enter a title').max(100),
   body: z.string().trim().min(2, 'Enter a message').max(1000),
 });
+
+/** The kinds of activity to filter by, recognised by how the entry starts. */
+const KINDS: Record<string, string> = {
+  members: '^(Added member|Edited member|Imported|Marked|Reset PIN of|(Added|Edited|Removed) family member) ?',
+  requests: '^(Approved|Rejected) (registration of|tag) ',
+  events: '^(Created|Edited|Cancelled|Deleted) event ',
+  attendance: '^Removed attendance ',
+  notices: '^(Sent|Edited|Deleted) notification ',
+  feedback: '^Deleted (feedback|complaint) from ',
+  rights: '^(Changed |Proposed |(Withdrew|Rejected) the proposal of )',
+};
 
 /** Sends one reminder the day before and one on the day of each event. Safe to run repeatedly. */
 export async function sendReminders(): Promise<number> {
@@ -65,6 +76,13 @@ export const office = new Hono<App>()
     return c.json(notice);
   })
 
+  .delete('/notices/:id', signedIn, adminOnly, async (c) => {
+    const notice = await one('delete from notices where id = $1 returning title', [idParam(c)]);
+    if (!notice) fail(404, 'Notice not found');
+    await log(c.get('me'), `Deleted notification "${notice.title}"`);
+    return c.json({ ok: true });
+  })
+
   .post('/feedback', signedIn, async (c) => {
     await saveFeedback(c, null);
     return c.json({ ok: true });
@@ -72,6 +90,14 @@ export const office = new Hono<App>()
 
   // Everything members sent, about events and in general.
   .get('/feedback', signedIn, adminOnly, async (c) => c.json(await listFeedback()))
+
+  .delete('/feedback/:id', signedIn, mainAdminOnly, async (c) => {
+    const f = await one(
+      'delete from feedback f using members m where f.id = $1 and m.id = f.member_id returning f.kind, m.name', [idParam(c)]);
+    if (!f) fail(404, 'This was already deleted');
+    await log(c.get('me'), `Deleted ${f.kind} from ${f.name}`, db(), true);
+    return c.json({ ok: true });
+  })
 
   .get('/report', signedIn, adminOnly, async (c) => {
     const range = z.object({ from: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), to: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
@@ -114,9 +140,27 @@ export const office = new Hono<App>()
     return c.json({ events, members });
   })
 
-  .get('/activity', signedIn, adminOnly, async (c) => c.json(await rows(
-    `select l.id, l.action, l.created_at, m.name as actor from activity_log l
-     left join members m on m.id = l.actor_id order by l.id desc limit 200`)))
+  // The newest 200 that match. Without filters this is the plain list that the first app versions show.
+  .get('/activity', signedIn, adminOnly, async (c) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v))).optional();
+    const f = z.object({
+      q: z.string().max(100).default(''), kind: z.enum(Object.keys(KINDS) as [string, ...string[]]).optional(),
+      actor: z.uuid().optional(), from: day, to: day,
+    }).safeParse(c.req.query());
+    if (!f.success) fail(400, 'Invalid request');
+    const { q, kind, actor, from, to } = f.data;
+    return c.json(await rows(
+      `select l.id, l.action, l.created_at, m.name as actor from activity_log l left join members m on m.id = l.actor_id
+       where ($1 or not l.main_only)
+         and not exists (select 1 from unnest($2::text[]) w where position(w in lower(l.action || ' ' || coalesce(m.name, ''))) = 0)
+         and ($3::text is null or l.action ~ $3)
+         and ($4::uuid is null or l.actor_id = $4)
+         and ($5::date is null or (l.created_at at time zone $7)::date >= $5)
+         and ($6::date is null or (l.created_at at time zone $7)::date <= $6)
+       order by l.id desc limit 200`,
+      [isMainAdmin(c.get('me')), q.toLowerCase().split(/\s+/).filter(Boolean), kind ? KINDS[kind] : null,
+        actor ?? null, from ?? null, to ?? null, env.timeZone]));
+  })
 
   // Called once a day by the hosting provider's scheduler.
   .get('/cron/reminders', async (c) => {

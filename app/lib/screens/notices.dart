@@ -56,6 +56,19 @@ class _NoticesTabState extends State<NoticesTab> {
                                 visualDensity: VisualDensity.compact,
                                 onPressed: () => push(context, NoticeEditor(notice: n)),
                                 icon: const Icon(Icons.edit_outlined, size: 20)),
+                          if (store.me?.isAdmin ?? false)
+                            IconButton(
+                                tooltip: tr('Delete'),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () async {
+                                  if (await askAndDelete(context,
+                                      title: tr('Delete this notice?'),
+                                      text: tr('"{0}" is removed for everyone. This cannot be undone.', [n.title]),
+                                      path: '/notices/${n.id}')) {
+                                    await store.refresh();
+                                  }
+                                },
+                                icon: Icon(Icons.delete_outline, size: 20, color: context.danger)),
                         ]),
                         const SizedBox(height: 4),
                         Text(n.body, style: const TextStyle(fontSize: 16, height: 1.4)),

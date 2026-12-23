@@ -95,11 +95,19 @@ class FeedbackScreen extends StatelessWidget {
       );
 }
 
-class FeedbackList extends StatelessWidget {
+class FeedbackList extends StatefulWidget {
   const FeedbackList({super.key, this.eventId});
 
   /// Null to show everything, about events and in general.
   final String? eventId;
+
+  @override
+  State<FeedbackList> createState() => _FeedbackListState();
+}
+
+class _FeedbackListState extends State<FeedbackList> {
+  late final String? eventId = widget.eventId;
+  final _deleted = <String>{};
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -108,7 +116,9 @@ class FeedbackList extends StatelessWidget {
           child: Loader<List<EventFeedback>>(
             load: (api) async =>
                 [for (final j in await api.get(eventId == null ? '/feedback' : '/events/$eventId/feedback') as List) EventFeedback.fromJson(j as Json)],
-            builder: (context, items) => items.isEmpty
+            builder: (context, all) {
+              final items = [for (final f in all) if (!_deleted.contains(f.id)) f];
+              return items.isEmpty
                 ? EmptyState(icon: Icons.rate_review_outlined, text: tr('No feedback yet.'))
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
@@ -131,6 +141,20 @@ class FeedbackList extends StatelessWidget {
                                 ]),
                               ),
                               if (f.isComplaint) TagChip(tr('Complaint'), color: context.danger),
+                              if (context.read<Store>().me?.isMainAdmin ?? false)
+                                IconButton(
+                                    tooltip: tr('Delete'),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () async {
+                                      if (await askAndDelete(context,
+                                              title: tr('Delete this message?'),
+                                              text: tr('What {0} wrote is removed for all admins. This cannot be undone.', [f.name]),
+                                              path: '/feedback/${f.id}') &&
+                                          mounted) {
+                                        setState(() => _deleted.add(f.id));
+                                      }
+                                    },
+                                    icon: Icon(Icons.delete_outline, size: 20, color: context.danger)),
                             ]),
                             if (eventId == null) ...[
                               const SizedBox(height: 8),
@@ -142,7 +166,8 @@ class FeedbackList extends StatelessWidget {
                         ),
                       );
                     },
-                  ),
+                  );
+            },
           ),
         ),
       );

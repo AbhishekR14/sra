@@ -171,7 +171,8 @@ class Notice {
 
 class EventFeedback {
   EventFeedback.fromJson(Json j)
-      : memberId = j['member_id'],
+      : id = j['id'],
+        memberId = j['member_id'],
         name = j['name'],
         phone = j['phone'],
         photoVersion = j['photo_version'],
@@ -179,7 +180,7 @@ class EventFeedback {
         message = j['message'],
         eventName = j['event_name'],
         createdAt = _time(j['created_at']);
-  final String memberId, name, message;
+  final String id, memberId, name, message;
 
   /// Null when it is about the association in general.
   final String? eventName;

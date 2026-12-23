@@ -1,14 +1,16 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db, one, rows, transaction } from '../db.js';
-import { type App, type Me, adminOnly, approvedOnly, body, fail, idParam, isAdmin, log, mainAdminOnly, signedIn } from '../http.js';
+import { type App, type Me, adminOnly, approvedOnly, body, fail, idParam, isAdmin, isMainAdmin, log, mainAdminOnly, signedIn } from '../http.js';
 import { push } from '../push.js';
 import * as rules from '../rules.js';
 import { familyOf } from './family.js';
 import { hashPin, randomPin } from '../security.js';
 
-const FIELDS = `id, name, phone, photo_version, tag, requested_tag, role, status, joined_on, pin_hash is not null as has_login,
-  main_admin_requested_by,
+/** What an admin may see of a member. Main admins look like any other admin, except to each other. */
+const fields = (me: Me) => `id, name, phone, photo_version, tag, requested_tag, status, joined_on, pin_hash is not null as has_login,
+  ${isMainAdmin(me) ? 'role, main_admin_requested_by'
+    : `case role when 'main_admin' then 'admin' else role end as role, null as main_admin_requested_by`},
   ${familyOf('member_id', 'members.id')} as family`;
 
 interface Target { id: string; name: string; role: string; status: string; tag: string | null; requested_tag: string | null }
@@ -17,7 +19,7 @@ interface Target { id: string; name: string; role: string; status: string; tag: 
 async function target(me: Me, id: string): Promise<Target> {
   const m = await one<Target>('select id, name, role, status, tag, requested_tag from members where id = $1', [id]);
   if (!m) fail(404, 'Member not found');
-  if (m.role !== 'member' && m.id !== me.id && me.role !== 'main_admin') {
+  if (m.role !== 'member' && m.id !== me.id && !isMainAdmin(me)) {
     fail(403, 'Only a main admin can change another admin');
   }
   return m;
@@ -30,7 +32,9 @@ function duplicatePhone(e: unknown): never {
 
 const TAG_RULE = 'Only a main admin can set or change a tag';
 
-const show = (id: string) => one(`select ${FIELDS} from members where id = $1`, [id]);
+const show = (me: Me, id: string) => one(`select ${fields(me)} from members where id = $1`, [id]);
+/** Admins cannot change each other, so doing it gives a main admin away. */
+const onlyMainCan = (me: Me, m: Target) => m.role !== 'member' && m.id !== me.id;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid date');
 const optionalPhone = z.union([z.literal('').transform(() => null), z.null(), rules.phone]);
 
@@ -38,7 +42,7 @@ export const members = new Hono<App>()
   // Members see how to reach each other, and each other's family. Everything else about a person is for admins only,
   // also who the admins are. Everyone is sent as a member, because the 0.0.4 app needs a role.
   .get('/members', signedIn, approvedOnly, async (c) => c.json(await rows(isAdmin(c.get('me'))
-    ? `select ${FIELDS} from members order by lower(name), id`
+    ? `select ${fields(c.get('me'))} from members order by lower(name), id`
     : `select id, name, phone, photo_version, tag, 'member' as role, ${familyOf('member_id', 'members.id', true)} as family from members where status = 'active' order by lower(name), id`)))
 
   .use('/members', signedIn, adminOnly)
@@ -50,13 +54,13 @@ export const members = new Hono<App>()
     const input = await body(c, z.object({
       name: rules.name, phone: optionalPhone.default(null), tag: rules.tag.default(null), joinedOn: date.nullable().default(null),
     }));
-    if (input.tag && c.get('me').role !== 'main_admin') fail(403, TAG_RULE);
+    if (input.tag && !isMainAdmin(c.get('me'))) fail(403, TAG_RULE);
     const m = await one<{ id: string }>(
       `insert into members (name, phone, tag, joined_on) values ($1, $2, $3, $4) returning id`,
       [input.name, input.phone, input.tag, input.joinedOn],
     ).catch(duplicatePhone);
-    await log(c.get('me'), `Added member ${input.name}`);
-    return c.json(await show(m!.id));
+    await log(c.get('me'), `Added member ${input.name}`, db(), !!input.tag);
+    return c.json(await show(c.get('me'), m!.id));
   })
 
   // Rows that cannot be used are reported back instead of failing the whole import.
@@ -90,7 +94,7 @@ export const members = new Hono<App>()
       name: rules.name, phone: optionalPhone, tag: rules.tag, joinedOn: date.nullable(), status: z.enum(['active', 'left']),
     }).partial());
     // The first app versions always send the tag, so only a real change is refused.
-    if (input.tag !== undefined && input.tag !== m.tag && me.role !== 'main_admin') fail(403, TAG_RULE);
+    if (input.tag !== undefined && input.tag !== m.tag && !isMainAdmin(me)) fail(403, TAG_RULE);
     if (input.status === 'left' && m.role !== 'member') {
       fail(400, 'Remove their admin rights first');
     }
@@ -114,16 +118,16 @@ export const members = new Hono<App>()
       }
       await log(me, input.status && input.status !== m.status
         ? `Marked ${m.name} as ${input.status === 'left' ? 'moved out' : 'active'}`
-        : `Edited member ${input.name ?? m.name}`, t);
+        : `Edited member ${input.name ?? m.name}`, t, onlyMainCan(me, m) || (input.tag !== undefined && input.tag !== m.tag));
     });
-    return c.json(await show(m.id));
+    return c.json(await show(me, m.id));
   })
 
   .post('/members/:id/tag', async (c) => {
     const me = c.get('me');
     const m = await target(me, idParam(c));
     const { approve } = await body(c, z.object({ approve: z.boolean() }));
-    if (approve && m.id === me.id && me.role !== 'main_admin') fail(403, 'Another admin must approve your own tag');
+    if (approve && m.id === me.id && !isMainAdmin(me)) fail(403, 'Another admin must approve your own tag');
     if (!m.requested_tag) fail(409, 'This request was already handled');
     // Matching on the requested tag means a request changed meanwhile is never approved unseen.
     await db().query(
@@ -131,8 +135,9 @@ export const members = new Hono<App>()
         ? 'update members set tag = requested_tag, requested_tag = null where id = $1 and requested_tag = $2'
         : 'update members set requested_tag = null where id = $1 and requested_tag = $2',
       [m.id, m.requested_tag]);
-    await log(me, `${approve ? 'Approved' : 'Rejected'} tag "${m.requested_tag}" for ${m.name}`);
-    return c.json(await show(m.id));
+    await log(me, `${approve ? 'Approved' : 'Rejected'} tag "${m.requested_tag}" for ${m.name}`, db(),
+      onlyMainCan(me, m) || (approve && m.id === me.id));
+    return c.json(await show(me, m.id));
   })
 
   .post('/members/:id/reset-pin', async (c) => {
@@ -147,7 +152,7 @@ export const members = new Hono<App>()
       if (!r.rowCount) fail(400, 'Add a phone number for this member first');
       await t.query('delete from sessions where member_id = $1', [m.id]);
       await t.query('delete from rate_limits where key = $1', [`login:${r.rows[0].phone}`]);
-      await log(me, `Reset PIN of ${m.name}`, t);
+      await log(me, `Reset PIN of ${m.name}`, t, onlyMainCan(me, m));
     });
     return c.json({ pin });
   })
@@ -174,21 +179,21 @@ export const members = new Hono<App>()
       // The only main admin has nobody to ask.
       if (role === 'main_admin' && m.role !== role && mains.rows.length > 1 && (!m.proposer || m.proposer === me.id)) {
         await t.query('update members set main_admin_requested_by = $2 where id = $1', [id, me.id]);
-        if (!m.proposer) await log(me, `Proposed ${m.name} as main admin`, t);
+        if (!m.proposer) await log(me, `Proposed ${m.name} as main admin`, t, true);
         return m.proposer ? null : m.name as string;
       }
       await t.query('update members set role = $2, main_admin_requested_by = null where id = $1', [id, role]);
       if (m.role === 'main_admin' && role !== m.role) {
         await t.query('update members set main_admin_requested_by = null where main_admin_requested_by = $1', [id]);
       }
-      if (role !== m.role) await log(me, `Changed ${m.name} to ${role.replace('_', ' ')}`, t);
-      else if (m.proposer) await log(me, `${m.proposer === me.id ? 'Withdrew' : 'Rejected'} the proposal of ${m.name} as main admin`, t);
+      if (role !== m.role) await log(me, `Changed ${m.name} to ${role.replace('_', ' ')}`, t, true);
+      else if (m.proposer) await log(me, `${m.proposer === me.id ? 'Withdrew' : 'Rejected'} the proposal of ${m.name} as main admin`, t, true);
       return null;
     });
     if (proposed) {
       await push('main admins', { title: 'Main admin approval needed', text: `${me.name} wants to make ${proposed} a main admin` });
     }
-    return c.json(await show(id));
+    return c.json(await show(me, id));
   })
 
   .get('/registrations', async (c) => c.json(await rows(
@@ -236,7 +241,7 @@ export const members = new Hono<App>()
       await log(me, `Approved registration of ${r.name}`, t);
       return id;
     });
-    return c.json(await show(memberId));
+    return c.json(await show(me, memberId));
   })
 
   .post('/registrations/:id/reject', async (c) => {

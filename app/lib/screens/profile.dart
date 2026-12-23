@@ -14,9 +14,9 @@ import '../push_banner.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'activity.dart';
 import 'auth.dart';
 import 'events.dart';
-import 'feedback.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -372,25 +372,4 @@ Future<String?> askText(BuildContext context, {required String title, String? in
       ],
     ),
   );
-}
-
-class ActivityScreen extends StatelessWidget {
-  const ActivityScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('Admin activity'))),
-        body: PageWidth(
-          child: Loader<List>(
-            load: (api) async => await api.get('/activity') as List,
-            builder: (context, items) => ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, i) => ListTile(
-                title: Text(items[i]['action']),
-                subtitle: Text('${items[i]['actor'] ?? tr('Unknown')} · ${formatWhen(DateTime.parse(items[i]['created_at']).toLocal())}'),
-              ),
-            ),
-          ),
-        ),
-      );
 }

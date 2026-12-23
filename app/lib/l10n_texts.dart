@@ -1,6 +1,10 @@
 /// Every text people see, in Hindi and Kannada. {0}, {1} are filled in while the app runs.
 /// A test checks that nothing is missing here.
 const texts = <String, (String hindi, String kannada)>{
+  '"{0}" is removed for everyone. This cannot be undone.': (
+    '"{0}" सभी के लिए हट जाएगी। इसे वापस नहीं लाया जा सकता।',
+    '"{0}" ಎಲ್ಲರಿಗೂ ಅಳಿಸಿಹೋಗುತ್ತದೆ. ಇದನ್ನು ಮರಳಿ ತರಲು ಆಗುವುದಿಲ್ಲ.',
+  ),
   '+ {0} more (no name given)': (
     '+ {0} और (नाम नहीं दिया)',
     '+ ಇನ್ನೂ {0} (ಹೆಸರು ನೀಡಿಲ್ಲ)',
@@ -96,6 +100,14 @@ const texts = <String, (String hindi, String kannada)>{
   'Another place': (
     'कोई और जगह',
     'ಬೇರೆ ಸ್ಥಳ',
+  ),
+  'Any admin': (
+    'कोई भी एडमिन',
+    'ಯಾವುದೇ ಅಡ್ಮಿನ್',
+  ),
+  'Any time': (
+    'कभी भी',
+    'ಯಾವಾಗಲಾದರೂ',
   ),
   'Approve': (
     'मंज़ूर करें',
@@ -197,6 +209,10 @@ const texts = <String, (String hindi, String kannada)>{
     'तारीख़ हटाएँ',
     'ದಿನಾಂಕ ತೆಗೆಯಿರಿ',
   ),
+  'Clear dates': (
+    'तारीख़ें हटाएँ',
+    'ದಿನಾಂಕ ತೆಗೆಯಿರಿ',
+  ),
   'Close': (
     'बंद करें',
     'ಮುಚ್ಚಿ',
@@ -257,6 +273,10 @@ const texts = <String, (String hindi, String kannada)>{
     'डार्क मोड',
     'ಡಾರ್ಕ್ ಮೋಡ್',
   ),
+  'Dates': (
+    'तारीख़ें',
+    'ದಿನಾಂಕಗಳು',
+  ),
   'Daughter': (
     'बेटी',
     'ಮಗಳು',
@@ -273,6 +293,18 @@ const texts = <String, (String hindi, String kannada)>{
     'यह कार्यक्रम हटाएँ?',
     'ಈ ಕಾರ್ಯಕ್ರಮವನ್ನು ಅಳಿಸಬೇಕೇ?',
   ),
+  'Delete this message?': (
+    'यह संदेश हटाएँ?',
+    'ಈ ಸಂದೇಶವನ್ನು ಅಳಿಸಬೇಕೇ?',
+  ),
+  'Delete this notice?': (
+    'यह सूचना हटाएँ?',
+    'ಈ ಸೂಚನೆಯನ್ನು ಅಳಿಸಬೇಕೇ?',
+  ),
+  'Deleted': (
+    'हटा दिया गया',
+    'ಅಳಿಸಲಾಗಿದೆ',
+  ),
   'Details (optional)': (
     'विवरण (वैकल्पिक)',
     'ವಿವರಗಳು (ಐಚ್ಛಿಕ)',
@@ -284,6 +316,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Done': (
     'हो गया',
     'ಆಯಿತು',
+  ),
+  'Done by': (
+    'किसने किया',
+    'ಮಾಡಿದವರು',
   ),
   'Edit': (
     'बदलें',
@@ -469,6 +505,10 @@ const texts = <String, (String hindi, String kannada)>{
     'WhatsApp पर सदस्यों को बुलाएँ',
     'WhatsApp ನಲ್ಲಿ ಸದಸ್ಯರನ್ನು ಆಹ್ವಾನಿಸಿ',
   ),
+  'Its attendance, answers, feedback and notices are deleted too, and it disappears from reports. This cannot be undone.': (
+    'इसकी उपस्थिति, जवाब, सुझाव और सूचनाएँ भी हट जाएँगी, और यह रिपोर्ट में नहीं दिखेगा। इसे वापस नहीं लाया जा सकता।',
+    'ಇದರ ಹಾಜರಾತಿ, ಉತ್ತರಗಳು, ಅಭಿಪ್ರಾಯ ಮತ್ತು ಸೂಚನೆಗಳೂ ಅಳಿಸಿಹೋಗುತ್ತವೆ, ಮತ್ತು ಇದು ವರದಿಗಳಲ್ಲಿ ಕಾಣಿಸುವುದಿಲ್ಲ. ಇದನ್ನು ಮರಳಿ ತರಲು ಆಗುವುದಿಲ್ಲ.',
+  ),
   'Join us on {0} at {1}.': (
     '{0} को {1} में हमारे साथ आइए।',
     '{0} ರಂದು {1} ನಲ್ಲಿ ನಮ್ಮೊಂದಿಗೆ ಸೇರಿ.',
@@ -537,9 +577,9 @@ const texts = <String, (String hindi, String kannada)>{
     'मुख्य एडमिन',
     'ಮುಖ್ಯ ಅಡ್ಮಿನ್',
   ),
-  'Main admin. Can also choose who is an admin.': (
-    'मुख्य एडमिन। यह भी तय करते हैं कि एडमिन कौन होगा।',
-    'ಮುಖ್ಯ ಅಡ್ಮಿನ್. ಯಾರು ಅಡ್ಮಿನ್ ಎಂಬುದನ್ನೂ ನಿರ್ಧರಿಸಬಹುದು.',
+  'Main admin. Can also choose who is an admin, and delete any event or feedback.': (
+    'मुख्य एडमिन। यह भी तय करते हैं कि एडमिन कौन होगा, और कोई भी कार्यक्रम या सुझाव हटा सकते हैं।',
+    'ಮುಖ್ಯ ಅಡ್ಮಿನ್. ಯಾರು ಅಡ್ಮಿನ್ ಎಂಬುದನ್ನೂ ನಿರ್ಧರಿಸಬಹುದು, ಮತ್ತು ಯಾವುದೇ ಕಾರ್ಯಕ್ರಮ ಅಥವಾ ಅಭಿಪ್ರಾಯವನ್ನು ಅಳಿಸಬಹುದು.',
   ),
   'Mark': (
     'दर्ज करें',
@@ -753,6 +793,10 @@ const texts = <String, (String hindi, String kannada)>{
     'अभी नहीं',
     'ಈಗ ಬೇಡ',
   ),
+  'Nothing found': (
+    'कुछ नहीं मिला',
+    'ಏನೂ ಸಿಗಲಿಲ್ಲ',
+  ),
   'Notices': (
     'सूचनाएँ',
     'ಸೂಚನೆಗಳು',
@@ -957,6 +1001,10 @@ const texts = <String, (String hindi, String kannada)>{
     'अनुरोध हटा दिया गया',
     'ವಿನಂತಿ ತೆಗೆಯಲಾಗಿದೆ',
   ),
+  'Requests': (
+    'अनुरोध',
+    'ವಿನಂತಿಗಳು',
+  ),
   'Reset PIN': (
     'PIN रीसेट करें',
     'PIN ರೀಸೆಟ್ ಮಾಡಿ',
@@ -1032,6 +1080,10 @@ const texts = <String, (String hindi, String kannada)>{
   'Scan the QR code at the venue, from {0} to {1}.': (
     'कार्यक्रम की जगह पर QR कोड स्कैन करें, {0} से {1} तक।',
     'ಸ್ಥಳದಲ್ಲಿ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, {0} ರಿಂದ {1} ರವರೆಗೆ.',
+  ),
+  'Search by name or action': (
+    'नाम या काम से खोजें',
+    'ಹೆಸರು ಅಥವಾ ಕೆಲಸದಿಂದ ಹುಡುಕಿ',
   ),
   'Search members by name or number': (
     'नाम या नंबर से सदस्य खोजें',
@@ -1344,6 +1396,10 @@ const texts = <String, (String hindi, String kannada)>{
   'What went well, or what should be better?': (
     'क्या अच्छा रहा, या क्या बेहतर हो सकता है?',
     'ಏನು ಚೆನ್ನಾಗಿತ್ತು, ಅಥವಾ ಏನು ಉತ್ತಮವಾಗಬೇಕು?',
+  ),
+  'What {0} wrote is removed for all admins. This cannot be undone.': (
+    '{0} ने जो लिखा है वह सभी एडमिन के लिए हट जाएगा। इसे वापस नहीं लाया जा सकता।',
+    '{0} ಬರೆದದ್ದು ಎಲ್ಲ ಅಡ್ಮಿನ್‌ಗಳಿಗೂ ಅಳಿಸಿಹೋಗುತ್ತದೆ. ಇದನ್ನು ಮರಳಿ ತರಲು ಆಗುವುದಿಲ್ಲ.',
   ),
   'Who came along?': (
     'साथ में कौन आए?',
@@ -1764,6 +1820,10 @@ const serverTexts = <String, (String hindi, String kannada)>{
   'This request was already handled': (
     'इस अनुरोध पर पहले ही फ़ैसला हो चुका है',
     'ಈ ವಿನಂತಿಯನ್ನು ಈಗಾಗಲೇ ನಿರ್ವಹಿಸಲಾಗಿದೆ',
+  ),
+  'This was already deleted': (
+    'यह पहले ही हटाया जा चुका है',
+    'ಇದನ್ನು ಈಗಾಗಲೇ ಅಳಿಸಲಾಗಿದೆ',
   ),
   'Too many attempts. Try again in {0} minutes.': (
     'बहुत बार कोशिश हो चुकी है। {0} मिनट बाद फिर कोशिश करें।',

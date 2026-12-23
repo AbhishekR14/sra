@@ -359,7 +359,7 @@ class MemberScreen extends StatelessWidget {
                           for (final (value, text) in [
                             ('member', tr('Member. No admin access.')),
                             ('admin', tr('Admin. Manages members, events, attendance and notices.')),
-                            ('main_admin', tr('Main admin. Can also choose who is an admin.')),
+                            ('main_admin', tr('Main admin. Can also choose who is an admin, and delete any event or feedback.')),
                           ])
                             SimpleDialogOption(
                               onPressed: () => Navigator.pop(context, value),

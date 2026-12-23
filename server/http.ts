@@ -52,6 +52,7 @@ export const signedIn: MiddlewareHandler<App> = async (c, next) => {
 };
 
 export const isAdmin = (me: Me) => me.role !== 'member';
+export const isMainAdmin = (me: Me) => me.role === 'main_admin';
 
 /** For what members share with each other, which is not shown to someone still waiting. */
 export const approvedOnly: MiddlewareHandler<App> = async (c, next) => {
@@ -69,8 +70,9 @@ export const mainAdminOnly: MiddlewareHandler<App> = async (c, next) => {
   await next();
 };
 
-export const log = (me: Me, action: string, on: Pick<ReturnType<typeof db>, 'query'> = db()) =>
-  on.query('insert into activity_log (actor_id, action) values ($1, $2)', [me.id, action]);
+/** Admins must not learn who the main admins are, so whatever only a main admin can do is logged with `mainOnly`. */
+export const log = (me: Me, action: string, on: Pick<ReturnType<typeof db>, 'query'> = db(), mainOnly = false) =>
+  on.query('insert into activity_log (actor_id, action, main_only) values ($1, $2, $3)', [me.id, action, mainOnly]);
 
 export function clientIp(c: Context): string {
   return c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0].trim() ?? 'local';

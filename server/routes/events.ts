@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { db, one, rows } from '../db.js';
+import { db, one, rows, transaction } from '../db.js';
 import { env } from '../env.js';
-import { type App, type Me, adminOnly, body, fail, idParam, isAdmin, log, signedIn } from '../http.js';
+import { type App, type Me, adminOnly, body, fail, idParam, isAdmin, isMainAdmin, log, signedIn } from '../http.js';
 import * as rules from '../rules.js';
 import { listFeedback, saveFeedback } from './feedback.js';
 import { limit, newToken, safeEqual } from '../security.js';
@@ -106,12 +106,24 @@ export const events = new Hono<App>()
   })
 
   .delete('/events/:id', adminOnly, async (c) => {
-    const e = await one('delete from events where id = $1 returning name', [idParam(c)]).catch((err) => {
-      if (err.code === '23503') fail(409, 'This event has attendance or feedback, so it cannot be deleted. Cancel it instead.');
-      throw err;
+    const id = idParam(c);
+    const me = c.get('me');
+    await transaction(async (t) => {
+      // The lock keeps anyone from checking in or sending feedback meanwhile.
+      const e = (await t.query('select name from events where id = $1 for update', [id])).rows[0];
+      if (!e) fail(404, 'Event not found');
+      const used = !!(await t.query(
+        'select 1 from attendance where event_id = $1 union all select 1 from feedback where event_id = $1 limit 1', [id])).rowCount;
+      if (used && !isMainAdmin(me)) {
+        fail(409, 'This event has attendance or feedback, so it cannot be deleted. Cancel it instead.');
+      }
+      if (used) {
+        await t.query('delete from attendance where event_id = $1', [id]);
+        await t.query('delete from feedback where event_id = $1', [id]);
+      }
+      await t.query('delete from events where id = $1', [id]);
+      await log(me, `Deleted event ${e.name}${used ? ' with its attendance and feedback' : ''}`, t, used);
     });
-    if (!e) fail(404, 'Event not found');
-    await log(c.get('me'), `Deleted event ${e.name}`);
     return c.json({ ok: true });
   })
 

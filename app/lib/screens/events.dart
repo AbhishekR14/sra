@@ -470,8 +470,11 @@ class _EventEditorState extends State<EventEditor> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, tr('Delete this event?'), tr('This cannot be undone.'), tr('Delete')) || !mounted) return;
     final store = context.read<Store>();
+    final text = store.me?.isMainAdmin ?? false
+        ? tr('Its attendance, answers, feedback and notices are deleted too, and it disappears from reports. This cannot be undone.')
+        : tr('This cannot be undone.');
+    if (!await confirm(context, tr('Delete this event?'), text, tr('Delete')) || !mounted) return;
     await store.api.call('DELETE', '/events/${_old!.id}');
     if (!mounted) return;
     Navigator.popUntil(context, (r) => r.isFirst);

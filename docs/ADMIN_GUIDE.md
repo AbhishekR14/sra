@@ -32,7 +32,7 @@ Open the event and tap **Said they are coming** to see who answered, and the fam
 - **Website:** Chrome, Edge and Firefox work directly. On an iPhone, the website must first be added to the home screen from Safari.
 - **Android app:** needs the Firebase step in the setup guide.
 - All admins are told when someone new registers.
-- To correct a notice, tap the pencil on it under **Notices**. Everyone sees the change there, but phones are not notified again.
+- To correct a notice, tap the pencil on it under **Notices**. Everyone sees the change there, but phones are not notified again. To remove a notice, tap the bin.
 
 ## Feedback and complaints
 
@@ -51,7 +51,9 @@ Members add their family in **Profile**, then tick who came at each event. Admin
 - A **tag** such as President or Treasurer is only a label. Only a main admin can set or change one directly. Members can also request one, and any admin can approve that request, except their own.
 - **Admin rights** are separate, and only a main admin can give them: open the member and choose **Admin rights**. The person must have registered first.
 - A new **main admin** needs two main admins: one proposes, and another approves it under **Members**. Only when there is a single main admin does the change happen at once.
-- Keep at least two main admins, in case one loses their phone.
+- Only a main admin can choose another main admin. Other admins cannot ask for it, and they do not see who the main admins are: a main admin looks like any other admin to them.
+- A main admin can delete any event, also one with attendance or feedback, and any feedback or complaint. Deleting an event removes its attendance from the reports too, and cannot be undone. Cancel an event instead if you want to keep its records.
+- If there is only one main admin, remember the PIN well: nobody else can reset it.
 
 ## Forgotten PIN
 

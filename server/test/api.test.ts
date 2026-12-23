@@ -67,10 +67,12 @@ before(async () => {
     insert into migrations (name) values ('001_init.sql');
     insert into events (name, starts_at, ends_at, radius_m, checkin_code) values ('Old', now(), now() + interval '1 hour', 1000, 'x');
     insert into registrations (name, phone, photo, photo_type, pin_hash) values ('Old', '9000000099', 'x', 'image/png', 'x');
+    insert into activity_log (action) values ('Created event Old'), ('Changed Old to main admin'), ('Approved registration of Old');
     with m as (insert into members (name) values ('Old') returning id) insert into sessions (token_hash, member_id) select 'old', id from m;`);
   await migrate(url);
   upgraded = (await c.query(`select (select radius_m from events) as radius, (select photo_version from registrations) as photo,
-    (select count(*)::int from sessions where member_id is not null) as sessions`)).rows[0];
+    (select count(*)::int from sessions where member_id is not null) as sessions,
+    (select string_agg(action, ', ') from activity_log where main_only) as hidden`)).rows[0];
   await c.end();
   await migrate(url); // running it again must be harmless
 });
@@ -81,7 +83,7 @@ beforeEach(async () => {
 after(() => db().end());
 
 test('upgrading keeps existing data', () => {
-  assert.deepEqual(upgraded, { radius: 200, photo: 1, sessions: 1 });
+  assert.deepEqual(upgraded, { radius: 200, photo: 1, sessions: 1, hidden: 'Changed Old to main admin' });
 });
 
 test('setup code works once only', async () => {
@@ -296,8 +298,9 @@ test('RSVP totals, feedback author and event deletion', async () => {
   await ok('POST', `/events/${e.id}/feedback`, m.token, { kind: 'complaint', message: 'Food ran out' });
   const [f] = await ok('GET', `/events/${e.id}/feedback`, main.token);
   assert.deepEqual([f.name, f.phone, f.kind, f.message], ['Kiran', '9000000011', 'complaint', 'Food ran out']);
-  assert.equal((await call('DELETE', `/events/${e.id}`, main.token)).status, 409);
-  await ok('DELETE', `/events/${(await event()).id}`, main.token);
+  const a = await admin('Secretary', '9000000012');
+  assert.equal((await call('DELETE', `/events/${e.id}`, a.token)).status, 409);
+  await ok('DELETE', `/events/${(await event()).id}`, a.token);
 });
 
 test('import skips bad and repeated rows and keeps the rest', async () => {
@@ -619,4 +622,112 @@ test('admins can correct a notice', async (t) => {
   assert.equal((await call('PUT', `/notices/${notice.id}`, a.token, { title: '', body: 'At 11' })).status, 400);
   assert.equal((await call('PUT', `/notices/${main.me.id}`, a.token, { title: 'None', body: 'None' })).status, 404);
   assert.equal((await ok('GET', '/activity', main.token))[0].action, 'Edited notification "Meeting"');
+});
+
+test('admins cannot tell who the main admins are', async () => {
+  const a = await admin('Secretary', '9000000080');
+  const b = await admin('Treasurer', '9000000081');
+  const m = await join('Member', '9000000082', { tag: 'Block captain' });
+  const boss = main.me.id;
+  const roles = async (t: string) => Object.fromEntries((await ok('GET', '/members', t)).map((x: any) => [x.name, x.role]));
+  assert.deepEqual(await roles(a.token), { President: 'admin', Secretary: 'admin', Treasurer: 'admin', Member: 'member' });
+  assert.deepEqual(await roles(main.token), { President: 'main_admin', Secretary: 'admin', Treasurer: 'admin', Member: 'member' });
+
+  // The main admin does everything only they can.
+  await ok('PUT', `/members/${b.me.id}/role`, main.token, { role: 'main_admin' });
+  await ok('PUT', `/members/${m.me.id}/role`, main.token, { role: 'main_admin' }); // now needs the other one
+  await ok('PATCH', `/members/${a.me.id}`, main.token, { name: 'Secretary Two' });
+  await ok('PATCH', `/members/${m.me.id}`, main.token, { tag: 'Guest' });
+  await ok('POST', `/members/${a.me.id}/reset-pin`, main.token);
+  await ok('POST', '/members', main.token, { name: 'Tagged', tag: 'Guest' });
+  const again = await call('POST', '/login', undefined, { phone: '9000000080', pin: '482913' });
+  assert.equal(again.status, 401);
+  const c = await admin('Joint Secretary', '9000000083');
+
+  const list = await ok('GET', '/members', c.token);
+  assert.ok(!JSON.stringify(list).includes('"main_admin"'), 'no trace in the list');
+  assert.deepEqual(list.filter((x: any) => x.main_admin_requested_by), []);
+  const changed = await ok('PATCH', `/members/${m.me.id}`, c.token, { name: 'Member Two' });
+  assert.equal(changed.main_admin_requested_by, null);
+  const seen = (await ok('GET', '/activity', c.token)).map((x: any) => x.action);
+  assert.ok(seen.includes('Edited member Member Two') && seen.includes('Approved registration of Member'));
+  assert.deepEqual(seen.filter((x: string) => /Changed|Proposed|main admin|Secretary Two|Reset PIN|Tagged|Edited member Member$/.test(x)), []);
+  const all = (await ok('GET', '/activity', main.token)).map((x: any) => x.action);
+  for (const x of ['Changed Treasurer to main admin', 'Proposed Member as main admin', 'Edited member Secretary Two', 'Reset PIN of Secretary Two', 'Added member Tagged']) {
+    assert.ok(all.includes(x), x);
+  }
+
+  // Admins treat them all alike, and can neither take nor ask for more rights.
+  const refused = await Promise.all([boss, a.me.id].map((id) => call('PATCH', `/members/${id}`, c.token, { name: 'Hacked' })));
+  assert.deepEqual(refused[0], refused[1]);
+  assert.equal(refused[0].status, 403);
+  for (const id of [c.me.id, m.me.id]) assert.equal((await call('PUT', `/members/${id}/role`, c.token, { role: 'main_admin' })).status, 403);
+  assert.equal((await call('GET', '/activity?kind=rights', m.token)).status, 403);
+  assert.deepEqual(await ok('GET', '/activity?kind=rights', c.token), []);
+});
+
+test('a main admin can delete anything, an admin only notices and unused events', async () => {
+  const a = await admin('Secretary', '9000000084');
+  const m = await join('Member', '9000000085');
+  const [used, other] = [await event({ name: 'Used' }), await event({ name: 'Other' })];
+  for (const e of [used, other]) {
+    await ok('POST', `/events/${e.id}/checkin`, m.token, here(e));
+    await ok('POST', `/events/${e.id}/feedback`, m.token, { kind: 'complaint', message: `About ${e.name}` });
+  }
+  await ok('POST', '/feedback', m.token, { kind: 'feedback', message: 'In general' });
+  await ok('POST', '/notices', a.token, { title: 'About used', body: 'Come', eventId: used.id });
+  const { notice } = await ok('POST', '/notices', main.token, { title: 'Wrong', body: 'Oops' });
+
+  assert.equal((await call('DELETE', `/events/${used.id}`, a.token)).status, 409);
+  assert.equal((await call('DELETE', `/events/${used.id}`, m.token)).status, 403);
+  assert.equal((await ok('GET', `/events/${used.id}/feedback`, main.token)).length, 1);
+  await ok('DELETE', `/events/${used.id}`, main.token);
+  assert.equal((await call('DELETE', `/events/${used.id}`, main.token)).status, 404);
+  const month = new Date(Date.now() + 5.5 * HOUR).toISOString().slice(0, 7);
+  const before = new Date(Date.now() - HOUR + 5.5 * HOUR).toISOString().slice(0, 7);
+  assert.deepEqual((await ok('GET', `/report?from=${before}&to=${month}`, main.token)).events.map((e: any) => [e.name, e.members]), [['Other', 1]]);
+  assert.deepEqual((await ok('GET', '/notices', m.token)).map((n: any) => n.title), ['Wrong']);
+
+  assert.equal((await call('DELETE', `/notices/${notice.id}`, m.token)).status, 403);
+  await ok('DELETE', `/notices/${notice.id}`, a.token);
+  assert.equal((await call('DELETE', `/notices/${notice.id}`, a.token)).status, 404);
+  assert.deepEqual(await ok('GET', '/notices', m.token), []);
+
+  const left = await ok('GET', '/feedback', main.token);
+  assert.deepEqual(left.map((f: any) => f.message), ['In general', 'About Other']);
+  for (const t of [a, m]) assert.equal((await call('DELETE', `/feedback/${left[1].id}`, t.token)).status, 403);
+  await ok('DELETE', `/feedback/${left[1].id}`, main.token);
+  assert.deepEqual((await ok('GET', '/feedback', a.token)).map((f: any) => f.message), ['In general']);
+
+  const seen = async (t: string) => (await ok('GET', '/activity', t)).map((x: any) => x.action).filter((x: string) => x.startsWith('Deleted'));
+  assert.deepEqual(await seen(a.token), ['Deleted notification "Wrong"']);
+  assert.deepEqual(await seen(main.token), ['Deleted complaint from Member', 'Deleted notification "Wrong"', 'Deleted event Used with its attendance and feedback']);
+  const unused = await event({ name: 'Unused' });
+  await ok('DELETE', `/events/${unused.id}`, a.token);
+  assert.equal((await seen(a.token))[0], 'Deleted event Unused');
+});
+
+test('activity can be searched and filtered', async () => {
+  const a = await admin('Asha Rao', '9000000086');
+  await ok('POST', '/notices', a.token, { title: 'Water 50% off_today', body: 'Text' });
+  await ok('POST', '/members', a.token, { name: 'Edited event Kumar' });
+  const e = await event({ name: 'Ugadi' });
+  await ok('DELETE', `/events/${e.id}`, main.token);
+  const find = async (query: string, t = main.token) => (await ok('GET', `/activity?${query}`, t)).map((x: any) => x.action);
+
+  assert.deepEqual(await find('q=WATER%20asha'), ['Sent notification "Water 50% off_today"']);
+  assert.deepEqual(await find('q=%25'), ['Sent notification "Water 50% off_today"']); // % is a plain character
+  assert.deepEqual(await find('q=nothing'), []);
+  assert.deepEqual(await find('kind=events'), ['Deleted event Ugadi', 'Created event Ugadi']);
+  assert.deepEqual(await find('kind=members'), ['Added member Edited event Kumar']);
+  assert.deepEqual(await find('kind=requests'), ['Approved registration of Asha Rao']);
+  assert.deepEqual(await find('kind=rights'), ['Changed Asha Rao to admin']);
+  assert.deepEqual(await find(`actor=${a.me.id}&kind=notices`), ['Sent notification "Water 50% off_today"']);
+  assert.equal((await find(`actor=${a.me.id}`)).length, 2);
+
+  await db().query(`update activity_log set created_at = '2026-03-31T18:30:00Z' where action = 'Created event Ugadi'`); // 1 April in India
+  assert.deepEqual(await find('from=2026-04-01&to=2026-04-01'), ['Created event Ugadi']);
+  assert.deepEqual(await find('to=2026-03-31'), []);
+  assert.equal((await find('from=2026-04-02')).length, 5);
+  for (const bad of ['kind=nope', 'actor=1', 'from=2026-13-45', 'to=yesterday']) assert.equal((await call('GET', `/activity?${bad}`, main.token)).status, 400, bad);
 });

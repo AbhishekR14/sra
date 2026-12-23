@@ -41,6 +41,19 @@ Future<bool> confirm(BuildContext context, String title, String text, String act
     ) ??
     false;
 
+/// Asks first, then deletes on the server. True once it is gone.
+Future<bool> askAndDelete(BuildContext context, {required String title, required String text, required String path}) async {
+  if (!await confirm(context, title, text, tr('Delete')) || !context.mounted) return false;
+  try {
+    await context.read<Store>().api.call('DELETE', path);
+    if (context.mounted) showMessage(context, tr('Deleted'));
+    return true;
+  } on ApiError catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+    return false;
+  }
+}
+
 /// Opens WhatsApp with a ready message; the sender then picks the group or person.
 Future<void> shareOnWhatsApp(String text) =>
     launchUrl(Uri.https('wa.me', '/', {'text': text}), mode: LaunchMode.externalApplication);

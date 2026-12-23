@@ -7,7 +7,7 @@ self.addEventListener('push', (event) => {
   const { title, text, eventId } = event.data ? event.data.json() : {};
   event.waitUntil(Promise.all([
     self.registration.showNotification(title || 'Singapura Layout RWA', {
-      body: text, icon: '/icons/Icon-192.png', data: { eventId },
+      body: text, icon: '/icons/Icon-192.png', badge: '/icons/badge-96.png', data: { eventId },
     }),
     windows().then((open) => open.forEach((w) => w.postMessage({ type: 'received' }))),
   ]));
